@@ -11,6 +11,10 @@ const PORT = +(process.env.PORT || SET.port || 8140);
 const HOST = process.env.HOST || "0.0.0.0";          // 0.0.0.0 so phones on the same Wi-Fi can reach it
 const MIN = 60000;
 const BOOTH = Object.fromEntries(EVENT.booths.map(b => [b.id, b]));
+// gates where staff check groups in and out; "office" = organiser correction, "auto" = stay limit reached
+const GATE = Object.fromEntries(EVENT.gates.map(g => [g.id, g]));
+const GATE_NAME = id => id === "office" ? "organiser office" : id === "auto" ? "automatic check-out" : (GATE[id] ? GATE[id].name : id);
+const MAX_GROUP = SET.maxGroupSize || 6, MAX_STAY = SET.maxStayMinutes || 180;   // people per ticket; minutes before automatic check-out
 
 /* ---------------- time and entry slots ---------------- */
 const pad = (n, w = 4) => String(n).padStart(w, "0");
@@ -29,7 +33,7 @@ const slotStarts = () => { const out = [], step = SET.slotMinutes * MIN; for (le
 /* ---------------- state ---------------- */
 let S;
 function fresh() {
-  return { day: dayKey(), hours: eventHours(), seq: { B: 0, W: 0 }, boothSeq: {}, visitors: {}, bookings: {},
+  return { day: dayKey(), hours: eventHours(), seq: { B: 0, W: 0 }, boothSeq: {}, visitors: {}, bookings: {}, flows: [],
     booths: {}, log: [], capacity: SET.floorCapacity, version: 0 };
 }
 function load() {
@@ -37,29 +41,33 @@ function load() {
   try { s = JSON.parse(fs.readFileSync(STATE_FILE, "utf8")); } catch { /* first run */ }
   if (!s || s.day !== dayKey()) s = fresh();
   for (const b of EVENT.booths) s.booths[b.id] = s.booths[b.id] || { current: null, served: 0, open: true };
+  s.flows = s.flows || [];
   return s;
 }
 S = load();
-let saveTimer = null;
+// written straight away (to a temp file, then renamed) so a crash or power cut never loses a check-in or check-out
 function save() {
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => { fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(STATE_FILE + ".tmp", JSON.stringify(S)); fs.renameSync(STATE_FILE + ".tmp", STATE_FILE); }, 250);
+  fs.mkdirSync(DATA, { recursive: true });
+  fs.writeFileSync(STATE_FILE + ".tmp", JSON.stringify(S));
+  fs.renameSync(STATE_FILE + ".tmp", STATE_FILE);
 }
 function log(msg) { S.log.unshift({ t: Date.now(), msg }); if (S.log.length > 100) S.log.length = 100; }
 function changed(msg) { if (msg) log(msg); S.version++; save(); broadcast(); }
 
 /* ---------------- headcount rules ---------------- */
 const visitors = () => Object.values(S.visitors);
-const headcount = () => visitors().filter(v => v.status === "inside").length;
+const people = v => v.party || 1;
+const sumPeople = list => list.reduce((t, v) => t + people(v), 0);
+const headcount = () => sumPeople(visitors().filter(v => v.status === "inside"));
 // booked visitors due now or in the next slot who are not in yet: their places are kept free
 function reserved() {
   const now = Date.now(), step = SET.slotMinutes * MIN;
-  return visitors().filter(v => v.type === "booked" && v.status === "booked" && v.slot <= now + step && v.slot + step + SET.graceMinutes * MIN >= now).length;
+  return sumPeople(visitors().filter(v => v.type === "booked" && v.status === "booked" && v.slot <= now + step && v.slot + step + SET.graceMinutes * MIN >= now));
 }
-const calledWalkins = () => visitors().filter(v => v.type === "walkin" && v.status === "called").length;
+const calledWalkins = () => sumPeople(visitors().filter(v => v.type === "walkin" && v.status === "called"));
 const room = () => S.capacity - headcount() - reserved() - calledWalkins();
 const waitingList = () => visitors().filter(v => v.status === "waiting").sort((a, b) => a.createdAt - b.createdAt);
-const bookedIn = slot => visitors().filter(v => v.type === "booked" && v.slot === slot && v.status !== "cancelled").length;
+const bookedIn = slot => sumPeople(visitors().filter(v => v.type === "booked" && v.slot === slot && v.status !== "cancelled"));
 
 class HttpError extends Error { constructor(code, msg) { super(msg); this.code = code; } }
 const fail = (code, msg) => { throw new HttpError(code, msg); };
@@ -72,7 +80,12 @@ function tick() {
     if (v.type === "booked" && v.status === "booked" && now > v.slot + step + SET.graceMinutes * MIN) { v.status = "expired"; log(`${v.code} missed their ${hhmm(v.slot)} entry slot`); ch = true; }
     if (v.status === "called" && now > v.calledAt + SET.callWindowMinutes * MIN) { v.status = "expired"; log(`${v.code} did not come to the gate in time`); ch = true; }
   }
-  for (const v of waitingList()) { if (room() <= 0) break; v.status = "called"; v.calledAt = now; log(`Walk-in ${v.code} called to the gate`); ch = true; }
+  for (const v of visitors()) if (v.status === "inside" && now > v.inAt + MAX_STAY * MIN) {
+    v.status = "left"; v.leftAt = now; v.leftHow = "auto"; v.outGate = "auto"; v.autoOut = true; cancelNumbers(v); flow("auto", "out", v);
+    log(`${v.code} checked out automatically after ${Math.round(MAX_STAY / 60 * 10) / 10} h`); ch = true;
+  }
+  // first come, first called: stop at the first group that doesn't fit yet
+  for (const v of waitingList()) { if (room() < people(v)) break; v.status = "called"; v.calledAt = now; log(`Walk-in ${v.code} (${people(v)}) called to the gate`); ch = true; }
   if (ch) changed();
 }
 setInterval(tick, 5000);
@@ -80,19 +93,22 @@ setInterval(tick, 5000);
 /* ---------------- visitors ---------------- */
 function createVisitor(body) {
   const now = Date.now(), step = SET.slotMinutes * MIN, id = crypto.randomBytes(9).toString("base64url");
+  const party = Number(body.party ?? 1);
+  if (!Number.isInteger(party) || party < 1 || party > MAX_GROUP) fail(400, `A ticket is for 1 to ${MAX_GROUP} people.`);
+  if (party > S.capacity) fail(409, "That group is bigger than the whole event floor allows.");
   let v;
   if (body.type === "booked") {
     const slot = Number(body.slot);
     if (!slotStarts().includes(slot)) fail(400, "That time slot does not exist.");
     if (slot + step + SET.graceMinutes * MIN < now) fail(400, "That slot has already passed.");
-    if (bookedIn(slot) >= SET.slotCapacity) fail(409, "That slot is full. Please pick another time.");
-    v = { id, code: "B-" + pad(++S.seq.B), type: "booked", slot, status: "booked", createdAt: now };
-    S.visitors[id] = v; changed(`${v.code} booked entry at ${hhmm(slot)}`);
+    if (bookedIn(slot) + party > SET.slotCapacity) fail(409, `That slot has ${Math.max(0, SET.slotCapacity - bookedIn(slot))} places left. Please pick another time.`);
+    v = { id, code: "B-" + pad(++S.seq.B), type: "booked", party, slot, status: "booked", createdAt: now };
+    S.visitors[id] = v; changed(`${v.code} (${party}) booked entry at ${hhmm(slot)}`);
   } else if (body.type === "walkin") {
-    const now2 = now, hasRoom = room() > 0 && waitingList().length === 0;
-    v = { id, code: "W-" + pad(++S.seq.W), type: "walkin", status: hasRoom ? "called" : "waiting", createdAt: now2 };
-    if (hasRoom) v.calledAt = now2;
-    S.visitors[id] = v; changed(hasRoom ? `Walk-in ${v.code} can enter now` : `Walk-in ${v.code} joined the waiting list`);
+    const hasRoom = room() >= party && waitingList().length === 0;
+    v = { id, code: "W-" + pad(++S.seq.W), type: "walkin", party, status: hasRoom ? "called" : "waiting", createdAt: now };
+    if (hasRoom) v.calledAt = now;
+    S.visitors[id] = v; changed(hasRoom ? `Walk-in ${v.code} (${party}) can enter now` : `Walk-in ${v.code} (${party}) joined the waiting list`);
   } else fail(400, "Choose walk-in or a booked slot.");
   return v;
 }
@@ -105,30 +121,53 @@ function cancelVisitor(id) {
   if (!["booked", "waiting", "called"].includes(v.status)) fail(409, "This ticket can't be cancelled now.");
   v.status = "cancelled"; changed(`${v.code} cancelled`); tick();
 }
-function leave(v, how) {
-  v.status = "left"; v.leftAt = Date.now();
-  for (const k of activeBookings(v.id)) { k.status = "cancelled"; if (S.booths[k.booth].current === k.id) S.booths[k.booth].current = null; }
-  changed(`${v.code} left (${how})`); tick();
+function cancelNumbers(v) { for (const k of activeBookings(v.id)) { k.status = "cancelled"; if (S.booths[k.booth].current === k.id) S.booths[k.booth].current = null; } }
+// every movement through a gate is recorded: this is the management record of visitor flow
+function flow(gate, dir, v) { S.flows.push({ t: Date.now(), gate, dir, people: people(v), code: v.code }); }
+function needGate(id, kind) {
+  if (kind === "exit" && id === "office") return;                       // organiser closing a ticket from the dashboard
+  const g = GATE[id];
+  if (!g) fail(400, "Choose which gate this device is at.");
+  if (g.kind !== kind) fail(409, `${g.name} is an ${g.kind} gate. Use an ${kind} gate for this.`);
 }
 
-/* ---------------- gates ---------------- */
-function checkin(code) {
+/* ---------------- gates (staff only: visitors never change the headcount themselves) ---------------- */
+function checkin(code, gate) {
+  needGate(gate, "entry");
   const v = byCode(code), now = Date.now();
   if (!v) fail(404, "No ticket with that number today.");
-  if (v.status === "inside") fail(409, `${v.code} is already inside.`);
+  if (v.status === "inside") fail(409, `${v.code} is already inside (entered ${hhmm(v.inAt)} at ${GATE_NAME(v.inGate)}).`);
   if (["left", "cancelled", "expired"].includes(v.status)) fail(409, `${v.code} is ${v.status}. They need a new ticket.`);
   if (v.status === "waiting") fail(409, `${v.code} is #${waitingList().indexOf(v) + 1} in the waiting list and has not been called yet.`);
   if (v.type === "booked" && now < v.slot - SET.earlyMinutes * MIN) fail(409, `${v.code} is booked for ${hhmm(v.slot)}. Please come back closer to that time.`);
-  if (headcount() >= S.capacity) fail(409, "The floor is full right now. Please wait a moment.");
-  v.status = "inside"; v.inAt = now; changed(`${v.code} entered`);
-  return { ok: true, code: v.code, message: `${v.code} checked in.` };
+  if (headcount() + people(v) > S.capacity) fail(409, `The floor is full right now (${headcount()} / ${S.capacity}). Please wait a moment.`);
+  v.status = "inside"; v.inAt = now; v.inGate = gate; flow(gate, "in", v);
+  changed(`${v.code} entered at ${GATE_NAME(gate)} · ${people(v)} ${people(v) === 1 ? "person" : "people"}`);
+  return { ok: true, code: v.code, party: people(v), message: `${v.code} checked in: let ${people(v)} ${people(v) === 1 ? "person" : "people"} through.` };
 }
-function checkout(code) {
+function checkout(code, gate) {
+  needGate(gate, "exit");
   const v = byCode(code);
   if (!v) fail(404, "No ticket with that number today.");
   if (v.status !== "inside") fail(409, `${v.code} is not inside (status: ${v.status}).`);
-  leave(v, "gate");
-  return { ok: true, code: v.code, message: `${v.code} checked out.` };
+  v.status = "left"; v.leftAt = Date.now(); v.leftHow = gate === "office" ? "organiser" : "exit gate"; v.outGate = gate; cancelNumbers(v); flow(gate, "out", v);
+  changed(`${v.code} left at ${GATE_NAME(gate)} · ${people(v)} ${people(v) === 1 ? "person" : "people"}`); tick();
+  return { ok: true, code: v.code, party: people(v), message: `${v.code} checked out (${people(v)} ${people(v) === 1 ? "person" : "people"}).` };
+}
+// entry staff give a ticket on the spot (visitor without a phone or the link) and let them straight in if there's room
+function issueAtGate(body) {
+  needGate(body.gate, "entry");
+  const v = createVisitor({ type: "walkin", party: body.party });
+  v.issuedAt = body.gate;
+  if (v.status === "called") { checkin(v.code, body.gate); return { ok: true, code: v.code, party: people(v), checkedIn: true, message: `${v.code} issued and checked in: let ${people(v)} ${people(v) === 1 ? "person" : "people"} through.` }; }
+  return { ok: true, code: v.code, party: people(v), checkedIn: false, message: `Floor is full. ${v.code} is #${waitingList().indexOf(v) + 1} in the waiting list. Give them the number; they'll be let in when it's called.` };
+}
+// what the gate sees after scanning a ticket's QR code
+function ticketInfo(code) {
+  const v = byCode(code) || fail(404, "No ticket with that number today.");
+  const step = SET.slotMinutes * MIN;
+  return { code: v.code, type: v.type, party: people(v), status: v.status, slotLabel: v.slot ? `${hhmm(v.slot)}–${hhmm(v.slot + step)}` : null,
+    inAt: v.inAt || null, inGate: v.inGate ? GATE_NAME(v.inGate) : null, waitingPos: v.status === "waiting" ? waitingList().indexOf(v) + 1 : null, headcount: headcount(), capacity: S.capacity };
 }
 
 /* ---------------- booth queues ---------------- */
@@ -201,13 +240,13 @@ function slotsView() {
   const now = Date.now(), step = SET.slotMinutes * MIN;
   return slotStarts().map(t => {
     const vs = visitors().filter(v => v.type === "booked" && v.slot === t);
-    return { t, label: `${hhmm(t)}–${hhmm(t + step)}`, cap: SET.slotCapacity, booked: vs.filter(v => v.status !== "cancelled").length,
-      arrived: vs.filter(v => v.inAt).length, past: t + step + SET.graceMinutes * MIN < now };
+    return { t, label: `${hhmm(t)}–${hhmm(t + step)}`, cap: SET.slotCapacity, booked: sumPeople(vs.filter(v => v.status !== "cancelled")),
+      arrived: sumPeople(vs.filter(v => v.inAt)), past: t + step + SET.graceMinutes * MIN < now };
   });
 }
 function status() {
   return { name: SET.eventName, now: Date.now(), demo: S.hours.demo, capacity: S.capacity, headcount: headcount(), reserved: reserved(),
-    room: Math.max(0, room()), waiting: waitingList().length, called: visitors().filter(v => v.status === "called").map(v => v.code),
+    room: Math.max(0, room()), waiting: waitingList().length, called: visitors().filter(v => v.status === "called").map(v => v.code + (people(v) > 1 ? ` (${people(v)})` : "")),
     booths: EVENT.booths.map(b => boothState(b.id)), version: S.version };
 }
 function visitorView(id) {
@@ -218,7 +257,8 @@ function visitorView(id) {
     return { id: k.id, code: k.code, booth: k.booth, category: BOOTH[k.booth].category, status: k.status, ahead,
       waitMin: k.status === "queued" ? Math.round((ahead + (bs.nowServing ? 1 : 0)) * svcOf(k.booth)) : 0, nowServing: bs.nowServing };
   });
-  return { id: v.id, code: v.code, type: v.type, status: v.status, slot: v.slot, slotLabel: v.slot ? `${hhmm(v.slot)}–${hhmm(v.slot + step)}` : null,
+  return { id: v.id, code: v.code, type: v.type, party: people(v), status: v.status, leftHow: v.leftHow || null, inAt: v.inAt || null,
+    autoOutAt: v.inAt ? v.inAt + MAX_STAY * MIN : null, maxStayMinutes: MAX_STAY, slot: v.slot, slotLabel: v.slot ? `${hhmm(v.slot)}–${hhmm(v.slot + step)}` : null,
     waitingPos: v.status === "waiting" ? wl.indexOf(v) + 1 : null, callDeadline: v.calledAt ? v.calledAt + SET.callWindowMinutes * MIN : null,
     earliestEntry: v.slot ? v.slot - SET.earlyMinutes * MIN : null, maxActiveBookings: SET.maxActiveBookings, bookings };
 }
@@ -229,17 +269,30 @@ function lanUrls() {
   return out;
 }
 function config() {
-  return { name: SET.eventName, slotMinutes: SET.slotMinutes, slotCapacity: SET.slotCapacity, maxActiveBookings: SET.maxActiveBookings,
+  return { name: SET.eventName, slotMinutes: SET.slotMinutes, slotCapacity: SET.slotCapacity, maxActiveBookings: SET.maxActiveBookings, maxGroupSize: MAX_GROUP, maxStayMinutes: MAX_STAY,
     categories: EVENT.categories, booths: EVENT.booths, gates: EVENT.gates, hall: EVENT.hall, mall: EVENT.mall,
     foodCourt: EVENT.foodCourt, stage: EVENT.stage, slots: slotsView(), lanUrls: lanUrls(), port: PORT };
+}
+function flowView() {
+  const F = S.flows, sum = (list) => list.reduce((t, f) => t + f.people, 0);
+  const byGate = [...EVENT.gates, { id: "office", name: "Organiser office (manual)", kind: "exit" }, { id: "auto", name: "Automatic check-out", kind: "exit" }].map(g => ({
+    id: g.id, name: g.name, kind: g.kind, in: sum(F.filter(f => f.gate === g.id && f.dir === "in")), out: sum(F.filter(f => f.gate === g.id && f.dir === "out")),
+  }));
+  const hourStart = t => { const d = new Date(t); d.setMinutes(0, 0, 0); return d.getTime(); };
+  const hours = []; for (let h = hourStart(Date.now()) - 7 * 60 * MIN; h <= Date.now(); h += 60 * MIN) hours.push(h);
+  const byHour = hours.map(h => ({ hour: hhmm(h), in: sum(F.filter(f => f.dir === "in" && f.t >= h && f.t < h + 60 * MIN)), out: sum(F.filter(f => f.dir === "out" && f.t >= h && f.t < h + 60 * MIN)) }));
+  const totalIn = sum(F.filter(f => f.dir === "in")), totalOut = sum(F.filter(f => f.dir === "out"));
+  return { byGate, byHour, totalIn, totalOut, balanced: totalIn - totalOut === headcount() };
 }
 function admin() {
   const vs = visitors(), count = st => vs.filter(v => v.status === st).length;
   return { ...status(), slots: slotsView(), log: S.log.slice(0, 40),
     totals: { tickets: vs.length, booked: vs.filter(v => v.type === "booked").length, walkins: vs.filter(v => v.type === "walkin").length,
-      inside: count("inside"), left: count("left"), waiting: count("waiting"), expired: count("expired"), cancelled: count("cancelled"),
+      inside: count("inside"), insidePeople: headcount(), left: count("left"), autoOut: vs.filter(v => v.autoOut).length, waiting: count("waiting"), expired: count("expired"), cancelled: count("cancelled"),
       boothNumbers: Object.keys(S.bookings).length, served: Object.values(S.booths).reduce((t, b) => t + b.served, 0) },
-    waitingList: waitingList().map(v => v.code),
+    waitingList: waitingList().map(v => v.code + (people(v) > 1 ? ` (${people(v)})` : "")),
+    flow: flowView(),
+    longestInside: vs.filter(v => v.status === "inside").sort((a, b) => a.inAt - b.inAt).slice(0, 12).map(v => ({ code: v.code, party: people(v), inAt: v.inAt })),
     queues: Object.fromEntries(EVENT.booths.map(b => [b.id, queue(b.id).map(k => ({ code: k.code, since: k.createdAt }))])) };
 }
 
@@ -260,12 +313,13 @@ const ROUTES = [
   ["POST", "/api/visitors", (q, b) => visitorView(createVisitor(b).id)],
   ["GET", /^\/api\/visitors\/([\w-]+)$/, (q, b, m) => visitorView(m[1])],
   ["POST", /^\/api\/visitors\/([\w-]+)\/cancel$/, (q, b, m) => { cancelVisitor(m[1]); return visitorView(m[1]); }],
-  ["POST", /^\/api\/visitors\/([\w-]+)\/leave$/, (q, b, m) => { const v = getVisitor(m[1]); if (v.status !== "inside") fail(409, "You're not checked in."); leave(v, "self check-out"); return visitorView(m[1]); }],
   ["POST", /^\/api\/visitors\/([\w-]+)\/bookings$/, (q, b, m) => { book(m[1], b); return visitorView(m[1]); }],
   ["POST", /^\/api\/visitors\/([\w-]+)\/bookings\/([\w-]+)\/cancel$/, (q, b, m) => { cancelBooking(m[1], m[2]); return visitorView(m[1]); }],
   ["POST", "/api/staff/login", staff(() => ({ ok: true }))],
-  ["POST", "/api/gate/checkin", staff((q, b) => checkin(b.code))],
-  ["POST", "/api/gate/checkout", staff((q, b) => checkout(b.code))],
+  ["POST", "/api/gate/checkin", staff((q, b) => checkin(b.code, b.gate))],
+  ["POST", "/api/gate/checkout", staff((q, b) => checkout(b.code, b.gate))],
+  ["POST", "/api/gate/issue", staff((q, b) => issueAtGate(b))],
+  ["GET", /^\/api\/tickets\/([\w-]+)$/, staff((q, b, m) => ticketInfo(m[1]))],
   ["POST", /^\/api\/booths\/([\w-]+)\/(next|serve|done|noshow|open|close)$/, staff((q, b, m) => ({ ...boothAction(m[1], m[2]), booth: boothState(m[1]), queue: queue(m[1]).map(k => k.code) }))],
   ["GET", /^\/api\/booths\/([\w-]+)$/, staff((q, b, m) => ({ booth: boothState(m[1]), queue: queue(m[1]).map(k => ({ code: k.code, since: k.createdAt })) }))],
   ["GET", "/api/admin", staff(() => admin())],
@@ -290,6 +344,9 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" });
       res.write(`data: ${JSON.stringify({ v: S.version })}\n\n`); clients.add(res); req.on("close", () => clients.delete(res)); return;
     }
+    // a ticket's QR code holds /t/<code>: scanning it with any phone camera opens the gate page with that ticket
+    const scan = p.match(/^\/t\/([A-Za-z]-\d{1,6})$/);
+    if (scan) { res.writeHead(302, { location: "/gate.html?t=" + encodeURIComponent(scan[1].toUpperCase()) }); return res.end(); }
     if (p.startsWith("/api/")) {
       for (const [method, pattern, fn] of ROUTES) {
         if (method !== req.method) continue;

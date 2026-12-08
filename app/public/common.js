@@ -5,7 +5,8 @@ const hhmm = t => { const d = new Date(t); return String(d.getHours()).padStart(
 
 async function api(method, url, body) {
   const headers = { "content-type": "application/json" };
-  if (sessionStorage.getItem("bf_pin")) headers["x-staff-pin"] = sessionStorage.getItem("bf_pin");
+  const pin = sessionStorage.getItem("bf_pin") || localStorage.getItem("bf_pin");
+  if (pin) headers["x-staff-pin"] = pin;
   const r = await fetch(url, { method, headers, body: body ? JSON.stringify(body) : undefined });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { const e = new Error(j.error || r.statusText); e.status = r.status; throw e; }
@@ -28,6 +29,9 @@ function live(fn) {
   setInterval(run, 20000);
 }
 
+// Staff sign-out (forget the PIN on this device)
+function signOut() { sessionStorage.removeItem("bf_pin"); localStorage.removeItem("bf_pin"); location.reload(); }
+
 // Headcount meter: returns HTML
 function meter(st) {
   const pct = Math.min(100, Math.round(st.headcount / st.capacity * 100));
@@ -40,15 +44,18 @@ function meter(st) {
 // Staff pages: ask for the PIN once per browser tab, then call start()
 async function staffGate(start) {
   const tryPin = async () => { try { await api("POST", "/api/staff/login"); return true; } catch { return false; } };
-  if (sessionStorage.getItem("bf_pin") && await tryPin()) return start();
-  sessionStorage.removeItem("bf_pin");
+  if ((sessionStorage.getItem("bf_pin") || localStorage.getItem("bf_pin")) && await tryPin()) return start();
+  sessionStorage.removeItem("bf_pin"); localStorage.removeItem("bf_pin");
   const box = document.createElement("div");
   box.className = "card login";
   box.innerHTML = `<h2>Staff sign-in</h2><p class="mute">Enter the staff PIN for this event.</p>
-    <form id="pinForm" class="grid"><input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN" required><button class="primary">Continue</button></form>`;
+    <form id="pinForm" class="grid"><input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN" required>
+    <label class="mute"><input type="checkbox" id="remember" checked> Remember on this device (gate phones: lets QR scans open straight away)</label>
+    <button class="primary">Continue</button></form>`;
   const main = document.querySelector("main"); main.style.display = "none"; document.body.appendChild(box);
   $("pinForm").onsubmit = async e => {
     e.preventDefault(); sessionStorage.setItem("bf_pin", $("pin").value);
-    if (await tryPin()) { box.remove(); main.style.display = ""; start(); } else { sessionStorage.removeItem("bf_pin"); toast("Wrong PIN", true); }
+    if (await tryPin()) { if ($("remember").checked) localStorage.setItem("bf_pin", $("pin").value); box.remove(); main.style.display = ""; start(); }
+    else { sessionStorage.removeItem("bf_pin"); toast("Wrong PIN", true); }
   };
 }

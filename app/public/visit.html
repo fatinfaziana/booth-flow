@@ -14,8 +14,9 @@
   <p class="mute" style="text-align:center">No name or phone number needed. Your ticket lives on this phone only.</p>
 </main>
 <script src="common.js"></script>
+<script src="qr.js"></script>
 <script>
-let CFG = null, me = null, picks = new Set(), lastAlerts = "";
+let CFG = null, me = null, lastAlerts = "", party = +(localStorage.getItem("bf_party") || 1);
 const KEY = "bf_visitor";
 
 function catName(k) { return CFG.categories[k].name; }
@@ -32,14 +33,19 @@ async function refresh() {
   render(st);
 }
 
+// the ticket's QR code opens the gate page for this ticket when staff scan it with any phone camera
+const qrBlock = note => `<div style="background:#fff;border-radius:12px;padding:8px;display:inline-block;margin-top:10px">${QR.svg(location.origin + "/t/" + me.code, { px: 190 })}</div><div class="mute">${note}</div>`;
+const who = () => me.party > 1 ? `${me.party} people` : "1 person";
+function setParty(n) { party = n; localStorage.setItem("bf_party", n); refresh(); }
+
 function render(st) {
   const v = $("view");
   if (!me || ["left", "cancelled", "expired"].includes(me.status)) return renderStart(st);
   let html = "";
-  const tk = (chip, cls, body) => `<div class="card"><div class="ticket"><span class="chip ${cls}">${chip}</span><div class="num" style="margin-top:6px">${esc(me.code)}</div>${body}</div></div>`;
+  const tk = (chip, cls, body) => `<div class="card"><div class="ticket"><span class="chip ${cls}">${chip}</span><div class="num" style="margin-top:6px">${esc(me.code)}</div><div class="mute">Ticket for ${who()}</div>${body}</div></div>`;
   if (me.status === "booked") {
     const early = Date.now() < me.earliestEntry;
-    html = tk("Entry booked", "blue", `<div style="margin-top:6px"><b>${me.slotLabel}</b></div><div class="mute">${early ? `Show this number at any entry gate from ${hhmm(me.earliestEntry)}. Until then, enjoy the mall.` : "You can enter now. Show this number at any entry gate."}</div>`)
+    html = tk("Entry booked", "blue", `<div style="margin-top:6px"><b>${me.slotLabel}</b></div><div class="mute">${early ? `Show this number at any entry gate from ${hhmm(me.earliestEntry)}. Until then, enjoy the mall.` : "You can enter now. Show this number at any entry gate."}</div>${qrBlock("Show this QR code at any entry gate.")}`)
       + `<button class="bad block" onclick="cancelTicket()">Cancel my booking</button>`;
   } else if (me.status === "waiting") {
     html = tk("Waiting list", "warn", `<div class="big" style="margin-top:6px">#${me.waitingPos}</div><div class="mute">The event floor is full. Keep this page open and explore the mall. We'll call your number when there's room.</div>`)
@@ -47,7 +53,7 @@ function render(st) {
   } else if (me.status === "called") {
     const left = Math.max(0, Math.ceil((me.callDeadline - Date.now()) / 60000));
     html = `<div class="alert" style="margin-bottom:12px">🔔 Your turn to enter! Go to any entry gate within ${left} min.</div>`
-      + tk("Please enter now", "good", `<div class="mute" style="margin-top:6px">Show this number at the gate.</div>`)
+      + tk("Please enter now", "good", qrBlock("Show this QR code at any entry gate."))
       + `<button class="bad block" onclick="cancelTicket()">I don't need it any more</button>`;
   } else if (me.status === "inside") {
     html = renderInside();
@@ -58,18 +64,21 @@ function render(st) {
 
 function renderStart(st) {
   const ended = me && ["left", "cancelled", "expired"].includes(me.status);
-  const msg = !ended ? "" : me.status === "left" ? `<div class="card">Thanks for visiting! Ticket ${esc(me.code)} is closed.</div>`
+  const msg = !ended ? "" : me.status === "left" ? `<div class="card">Thanks for visiting! Ticket ${esc(me.code)} is closed${me.leftHow === "auto" ? ` (checked out automatically after ${Math.round(me.maxStayMinutes / 6) / 10} hours)` : ""}.</div>`
     : me.status === "expired" ? `<div class="card">Ticket ${esc(me.code)} expired because it wasn't used in time. You can get a new one below.</div>` : "";
   const now = Date.now();
   const slots = CFG.slots.filter(s => s.t + CFG.slotMinutes * 60000 > now);   // only slots that haven't ended
+  const max = CFG.maxGroupSize || 6;
   $("view").innerHTML = msg + `
+    <div class="card"><h2>How many people?</h2><p class="mute">One ticket covers your whole group. Everyone enters and leaves together.</p>
+      <div class="row">${Array.from({ length: max }, (_, i) => i + 1).map(n => `<button class="${n === party ? "primary" : ""}" style="min-width:46px" onclick="setParty(${n})">${n}</button>`).join("")}</div></div>
     <div class="card"><h2>Walk in now</h2>
-      <p class="mute">${st.room > 0 && !st.waiting ? "There's room right now. Get a number and show it at any entry gate." : "The floor is full right now. You'll get a waiting number and we'll call you when there's room. You can keep shopping meanwhile."}</p>
-      <button class="primary block" onclick="getTicket({type:'walkin'})">${st.room > 0 && !st.waiting ? "Get my entry number" : "Join the waiting list"}</button></div>
+      <p class="mute">${st.room >= party && !st.waiting ? "There's room right now. Get a number and show it at any entry gate." : "The floor is full right now. You'll get a waiting number and we'll call you when there's room. You can keep shopping meanwhile."}</p>
+      <button class="primary block" onclick="getTicket({type:'walkin',party})">${st.room >= party && !st.waiting ? "Get my entry number" : "Join the waiting list"}</button></div>
     <div class="card"><h2>Or book an entry time</h2><p class="mute">Pick a ${CFG.slotMinutes}-minute window. Your place is kept for you.</p>
       <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:6px">${slots.slice(0, 24).map(s => {
         const left = s.cap - s.booked;
-        return `<button ${left <= 0 ? "disabled" : ""} onclick="getTicket({type:'booked',slot:${s.t}})">${s.label}<br><span class="mute" style="font-weight:500">${left <= 0 ? "full" : left + " left"}</span></button>`;
+        return `<button ${left < party ? "disabled" : ""} onclick="getTicket({type:'booked',slot:${s.t},party})">${s.label}<br><span class="mute" style="font-weight:500">${left < party ? (left <= 0 ? "full" : left + " places") : left + " places left"}</span></button>`;
       }).join("")}</div></div>`;
 }
 
@@ -80,7 +89,8 @@ function renderInside() {
   const held = new Set(active.map(b => b.category));
   const canBook = active.length < me.maxActiveBookings;
   let h = called.map(b => `<div class="alert" style="margin-bottom:12px">🔔 ${esc(b.code)}: it's your turn. Go to booth <b>${esc(b.booth)}</b> now.</div>`).join("");
-  h += `<div class="card"><div class="row"><span class="chip good">Inside</span><b class="grow">${esc(me.code)}</b><button onclick="leaveNow()">I'm leaving</button></div></div>`;
+  h += `<div class="card"><div class="row"><span class="chip good">Inside</span><b class="grow">${esc(me.code)} · ${who()}</b><span class="mute">since ${hhmm(me.inAt)}</span></div>
+    <details style="margin-top:8px"><summary class="mute">Leaving? Show this QR code at the exit</summary><div style="text-align:center">${qrBlock("Gate staff scan it to check your group out.")}</div></details></div>`;
   h += `<div class="card"><h2>Your booth numbers</h2>${active.length ? active.map(b => `
       <div class="kv"><div><b style="font-size:20px">${esc(b.code)}</b><div class="mute">${catChip(b.category)} · booth ${esc(b.booth)}</div></div>
       <div style="text-align:right">${b.status === "queued" ? `<b>${b.ahead} ahead</b><div class="mute">~${b.waitMin} min · now serving ${esc(b.nowServing || "–")}</div>` : `<span class="chip good">${b.status === "called" ? "Your turn" : "Being served"}</span>`}
@@ -105,7 +115,6 @@ async function getTicket(body) {
   catch (e) { toast(e.message, true); CFG = null; refresh(); }
 }
 async function cancelTicket() { if (!confirm("Cancel this ticket?")) return; try { await api("POST", `/api/visitors/${me.id}/cancel`); await refresh(); } catch (e) { toast(e.message, true); } }
-async function leaveNow() { if (!confirm("Check out of the event? Your booth numbers will be cancelled.")) return; try { await api("POST", `/api/visitors/${me.id}/leave`); await refresh(); } catch (e) { toast(e.message, true); } }
 async function takeNumber(cat) { try { me = await api("POST", `/api/visitors/${me.id}/bookings`, { category: cat }); const b = me.bookings[me.bookings.length - 1]; toast(`Your number is ${b.code} at booth ${b.booth}`); refresh(); } catch (e) { toast(e.message, true); } }
 async function cancelBooking(bid) { try { me = await api("POST", `/api/visitors/${me.id}/bookings/${bid}/cancel`); refresh(); } catch (e) { toast(e.message, true); } }
 

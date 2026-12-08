@@ -5,41 +5,117 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Gate · BoothFlow</title>
 <link rel="stylesheet" href="style.css">
+<style>
+.scan{border-width:3px;text-align:center}
+.scan .num{font-size:44px;font-weight:800;letter-spacing:2px;font-variant-numeric:tabular-nums}
+.party{font-size:22px;font-weight:700}
+.go{font-size:20px;padding:16px}
+.res{border-radius:14px;padding:16px;text-align:center;font-size:18px;font-weight:700;margin-bottom:12px}
+.res.ok{background:var(--good);color:#fff}.res.no{background:var(--bad);color:#fff}
+.res .num{font-size:40px;letter-spacing:2px}
+select.gate{width:100%;font-size:17px;font-weight:700}
+</style>
 </head>
 <body>
 <main class="wrap">
-  <header class="bar"><div><small>BoothFlow · gate staff</small><h1>Entry & exit gate</h1></div><span class="mute" id="clock"></span></header>
+  <header class="bar"><div><small>BoothFlow · gate staff</small><h1 id="title">Gate</h1></div><span class="mute" id="clock"></span></header>
+  <div class="card"><label class="mute" for="gateSel">This device is at</label><select id="gateSel" class="gate"></select>
+    <div class="mute" style="margin-top:6px">Every check-in and check-out is recorded against this gate.</div></div>
+  <div id="result"></div>
+  <div id="scanned"></div>
   <div class="card" id="crowd"></div>
   <div class="card">
+    <h2>Scan or type a ticket</h2>
+    <p class="mute" style="margin-top:0">Scan the visitor's ticket QR code with this phone's camera app and tap the link: the ticket opens here. Or type the number:</p>
     <form id="f" class="grid">
       <input id="code" class="code" placeholder="W-0001" autocomplete="off" autocapitalize="characters" required>
-      <div class="row"><button type="submit" class="good grow" data-act="checkin">Check in</button><button type="button" class="grow" onclick="act('checkout')">Check out</button></div>
+      <button class="primary block">Look up</button>
     </form>
-    <div id="result" class="mute" style="margin-top:10px;min-height:22px"></div>
+  </div>
+  <div class="card" id="issueCard" hidden>
+    <h2>Issue a ticket here</h2>
+    <p class="mute" style="margin-top:0">For visitors without a phone or the link. They're let in straight away if there's room, otherwise they get a waiting number.</p>
+    <div class="row" id="partyRow"></div>
+    <button class="good block" style="margin-top:10px" onclick="issue()" id="issueBtn">Issue ticket</button>
   </div>
   <div class="card"><h2>Walk-ins called to the gate</h2><div id="called" class="mute">–</div></div>
   <div class="card"><h2>Recent activity</h2><div id="log" class="list mute"></div></div>
-  <p class="mute" style="text-align:center"><a href="dashboard.html">Organiser dashboard</a> · <a href="booth.html">Booth page</a></p>
+  <p class="mute" style="text-align:center"><a href="dashboard.html">Organiser dashboard</a> · <a href="booth.html">Booth page</a> · <a href="#" onclick="signOut();return false">Sign out of this device</a></p>
 </main>
 <script src="common.js"></script>
 <script>
-$("f").onsubmit = e => { e.preventDefault(); act("checkin"); };
-async function act(kind) {
-  const code = $("code").value.trim().toUpperCase();
-  if (!code) return;
-  try {
-    const r = await api("POST", "/api/gate/" + kind, { code });
-    $("result").innerHTML = `<span class="chip good">OK</span> ${esc(r.message)}`; $("code").value = ""; $("code").focus();
-  } catch (e) { $("result").innerHTML = `<span class="chip bad">Stop</span> ${esc(e.message)}`; }
+let CFG, gate = localStorage.getItem("bf_gate"), party = 1;
+const G = () => CFG.gates.find(g => g.id === gate);
+const STATUS = { booked: "Booked", waiting: "Waiting list", called: "Called: may enter", inside: "Inside", left: "Left", expired: "Expired", cancelled: "Cancelled" };
+const ppl = n => `${n} ${n === 1 ? "person" : "people"}`;
+
+function setGate(id) {
+  gate = id; localStorage.setItem("bf_gate", id);
+  const g = G(), entry = g.kind === "entry";
+  $("title").textContent = g.name;
+  $("gateSel").style.borderColor = entry ? "var(--good)" : "var(--bad)";
+  $("issueCard").hidden = !entry;
+  const code = new URLSearchParams(location.search).get("t"); if (code) show(code);
 }
+function renderParty() {
+  $("partyRow").innerHTML = Array.from({ length: CFG.maxGroupSize }, (_, i) => i + 1).map(n => `<button class="${n === party ? "primary" : ""}" style="min-width:46px" onclick="party=${n};renderParty()">${n}</button>`).join("");
+  $("issueBtn").textContent = `Issue ticket · ${ppl(party)}`;
+}
+
+// a ticket opened from a QR scan (or typed): show it with the one action that fits this gate
+async function show(code) {
+  code = code.trim().toUpperCase();
+  try {
+    const t = await api("GET", "/api/tickets/" + encodeURIComponent(code)), entry = G().kind === "entry";
+    let action = "", note = "";
+    if (entry) {
+      if (t.status === "inside") note = `Already inside (came in ${hhmm(t.inAt)} at ${t.inGate}).`;
+      else if (["left", "expired", "cancelled"].includes(t.status)) note = "This ticket can't be used any more. Issue a new one below.";
+      else if (t.status === "waiting") note = `Still #${t.waitingPos} in the waiting list: not called yet.`;
+      else action = `<button class="good block go" onclick="act('checkin','${t.code}')">Check in · let ${ppl(t.party)} through</button>`;
+    } else {
+      if (t.status === "inside") action = `<button class="bad block go" onclick="act('checkout','${t.code}')">Check out · ${ppl(t.party)} leaving</button>`;
+      else note = `Not inside (${STATUS[t.status] || t.status}). Nothing to check out.`;
+    }
+    $("scanned").innerHTML = `<div class="card scan" style="border-color:${action ? (entry ? "var(--good)" : "var(--bad)") : "var(--line)"}">
+      <div class="num">${esc(t.code)}</div><div class="party">${ppl(t.party)}</div>
+      <div class="mute">${STATUS[t.status] || t.status}${t.slotLabel ? " · booked " + t.slotLabel : ""}${t.inAt ? " · in since " + hhmm(t.inAt) : ""}</div>
+      ${note ? `<p><b>${esc(note)}</b></p>` : ""}<div style="margin-top:10px">${action}</div></div>`;
+    $("result").innerHTML = "";
+  } catch (e) { $("scanned").innerHTML = ""; $("result").innerHTML = `<div class="res no">${esc(e.message)}</div>`; }
+}
+function done(html, ok) {
+  $("result").innerHTML = `<div class="res ${ok ? "ok" : "no"}">${html}</div>`;
+  $("scanned").innerHTML = ""; history.replaceState(null, "", "gate.html"); $("code").value = "";
+  clearTimeout(done.t); done.t = setTimeout(() => { $("result").innerHTML = ""; }, 8000);
+  window.scrollTo(0, 0);
+}
+async function act(kind, code) {
+  try { const r = await api("POST", "/api/gate/" + kind, { code, gate }); done(esc(r.message), true); }
+  catch (e) { done(esc(e.message), false); }
+}
+async function issue() {
+  try {
+    const r = await api("POST", "/api/gate/issue", { gate, party });
+    done(`<div class="num">${esc(r.code)}</div>${esc(r.message)}<div style="font-weight:500;font-size:14px;margin-top:6px">Tell the visitor their number: they show it at the exit.</div>`, r.checkedIn);
+  } catch (e) { done(esc(e.message), false); }
+}
+$("f").onsubmit = e => { e.preventDefault(); show($("code").value); };
+
 async function refresh() {
   const a = await api("GET", "/api/admin");
   $("clock").textContent = hhmm(a.now);
-  $("crowd").innerHTML = meter(a) + `<div class="mute" style="margin-top:6px">${a.reserved} places kept for booked visitors due now · ${a.waiting} waiting · room for ${a.room} more</div>`;
+  $("crowd").innerHTML = meter(a) + `<div class="mute" style="margin-top:6px">${a.reserved} places kept for booked visitors due now · ${a.waiting} groups waiting · room for ${a.room} more people</div>`;
   $("called").innerHTML = a.called.length ? `<div class="picks">${a.called.map(c => `<span class="chip good" style="font-size:15px">${esc(c)}</span>`).join("")}</div>` : "Nobody is being called right now.";
   $("log").innerHTML = a.log.slice(0, 15).map(l => `<div class="kv"><span>${esc(l.msg)}</span><span>${hhmm(l.t)}</span></div>`).join("") || "Nothing yet.";
 }
-staffGate(() => { live(refresh); $("code").focus(); });
+staffGate(async () => {
+  CFG = await api("GET", "/api/config");
+  if (!CFG.gates.some(g => g.id === gate)) gate = CFG.gates[0].id;
+  $("gateSel").innerHTML = ["entry", "exit"].map(k => `<optgroup label="${k === "entry" ? "Entry gates" : "Exit gates"}">${CFG.gates.filter(g => g.kind === k).map(g => `<option value="${g.id}" ${g.id === gate ? "selected" : ""}>${esc(g.name)}</option>`).join("")}</optgroup>`).join("");
+  $("gateSel").onchange = () => setGate($("gateSel").value);
+  renderParty(); setGate(gate); live(refresh);
+});
 </script>
 </body>
 </html>

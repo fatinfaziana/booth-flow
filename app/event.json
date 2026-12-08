@@ -10,6 +10,8 @@
     "earlyMinutes": 10,
     "callWindowMinutes": 10,
     "maxActiveBookings": 2,
+    "maxGroupSize": 6,
+    "maxStayMinutes": 180,
     "staffPin": "2468",
     "port": 8140
   },
@@ -19,45 +21,57 @@
   },
   "categories": [
     {
-      "name": "Drinks",
-      "code": "D",
+      "name": "Beverages",
+      "code": "BV",
       "color": "#2fa3c4",
       "avgServiceMin": 1.5
     },
     {
-      "name": "Clothes",
-      "code": "C",
+      "name": "Fashion & Apparel",
+      "code": "FA",
       "color": "#d9708a",
-      "avgServiceMin": 4
+      "avgServiceMin": 5
     },
     {
-      "name": "Makeup",
-      "code": "M",
+      "name": "Beauty & Skincare",
+      "code": "BS",
       "color": "#b36bd1",
       "avgServiceMin": 5
     },
     {
-      "name": "Arts & crafts",
-      "code": "A",
-      "color": "#7fae3e",
+      "name": "Kids & Toys",
+      "code": "KT",
+      "color": "#c9981a",
       "avgServiceMin": 3
     },
     {
-      "name": "Tech",
-      "code": "T",
-      "color": "#4a6fd1",
-      "avgServiceMin": 4.5
+      "name": "Handicrafts & Gifts",
+      "code": "HG",
+      "color": "#6a9a2e",
+      "avgServiceMin": 3
     },
     {
-      "name": "Food",
-      "code": "F",
+      "name": "Home & Living",
+      "code": "HL",
+      "color": "#8a7560",
+      "avgServiceMin": 3.5
+    },
+    {
+      "name": "Gadgets & Accessories",
+      "code": "GA",
+      "color": "#4a6fd1",
+      "avgServiceMin": 4
+    },
+    {
+      "name": "Food & Snacks",
+      "code": "FS",
       "color": "#e08a2e",
       "avgServiceMin": 2.5
     }
   ],
   "booths": [
     {
-      "id": "D1",
+      "id": "BV1",
       "category": 0,
       "x": -24,
       "z": 10.7,
@@ -65,7 +79,7 @@
       "d": 3
     },
     {
-      "id": "D2",
+      "id": "BV2",
       "category": 0,
       "x": -18,
       "z": 10.7,
@@ -73,7 +87,7 @@
       "d": 3
     },
     {
-      "id": "D3",
+      "id": "BV3",
       "category": 0,
       "x": -24,
       "z": 3.9,
@@ -81,7 +95,7 @@
       "d": 3
     },
     {
-      "id": "D4",
+      "id": "BV4",
       "category": 0,
       "x": -18,
       "z": 3.9,
@@ -89,7 +103,7 @@
       "d": 3
     },
     {
-      "id": "C1",
+      "id": "FA1",
       "category": 1,
       "x": -24,
       "z": -2.9,
@@ -97,7 +111,7 @@
       "d": 3
     },
     {
-      "id": "C2",
+      "id": "FA2",
       "category": 1,
       "x": -18,
       "z": -2.9,
@@ -105,7 +119,7 @@
       "d": 3
     },
     {
-      "id": "C3",
+      "id": "FA3",
       "category": 1,
       "x": -24,
       "z": -6.3,
@@ -113,7 +127,7 @@
       "d": 3
     },
     {
-      "id": "C4",
+      "id": "FA4",
       "category": 1,
       "x": -18,
       "z": -6.3,
@@ -121,7 +135,7 @@
       "d": 3
     },
     {
-      "id": "C5",
+      "id": "FA5",
       "category": 1,
       "x": -24,
       "z": -9.7,
@@ -129,7 +143,7 @@
       "d": 3
     },
     {
-      "id": "C6",
+      "id": "FA6",
       "category": 1,
       "x": -18,
       "z": -9.7,
@@ -137,7 +151,7 @@
       "d": 3
     },
     {
-      "id": "M1",
+      "id": "BS1",
       "category": 2,
       "x": -15.5,
       "z": -9.7,
@@ -145,7 +159,7 @@
       "d": 3
     },
     {
-      "id": "M2",
+      "id": "BS2",
       "category": 2,
       "x": -9.5,
       "z": -9.7,
@@ -153,7 +167,23 @@
       "d": 3
     },
     {
-      "id": "M3",
+      "id": "BS3",
+      "category": 2,
+      "x": -15.5,
+      "z": -6.3,
+      "w": 2.5,
+      "d": 3
+    },
+    {
+      "id": "BS4",
+      "category": 2,
+      "x": -9.5,
+      "z": -6.3,
+      "w": 2.5,
+      "d": 3
+    },
+    {
+      "id": "BS5",
       "category": 2,
       "x": -15.5,
       "z": -2.9,
@@ -161,7 +191,7 @@
       "d": 3
     },
     {
-      "id": "M4",
+      "id": "BS6",
       "category": 2,
       "x": -9.5,
       "z": -2.9,
@@ -169,192 +199,192 @@
       "d": 3
     },
     {
-      "id": "M5",
-      "category": 2,
+      "id": "KT1",
+      "category": 3,
       "x": -15.5,
       "z": 3.9,
       "w": 2.5,
       "d": 3
     },
     {
-      "id": "M6",
-      "category": 2,
+      "id": "KT2",
+      "category": 3,
       "x": -9.5,
       "z": 3.9,
       "w": 2.5,
       "d": 3
     },
     {
-      "id": "M7",
-      "category": 2,
+      "id": "KT3",
+      "category": 3,
       "x": -15.5,
       "z": 10.7,
       "w": 2.5,
       "d": 3
     },
     {
-      "id": "M8",
-      "category": 2,
+      "id": "KT4",
+      "category": 3,
       "x": -9.5,
       "z": 10.7,
       "w": 2.5,
       "d": 3
     },
     {
-      "id": "A1",
-      "category": 3,
+      "id": "HG1",
+      "category": 4,
       "x": -7,
       "z": 10.7,
       "w": 2.5,
       "d": 3
     },
     {
-      "id": "A2",
-      "category": 3,
+      "id": "HG2",
+      "category": 4,
       "x": -1,
       "z": 10.7,
       "w": 2.5,
       "d": 3
     },
     {
-      "id": "A3",
-      "category": 3,
+      "id": "HG3",
+      "category": 4,
+      "x": -7,
+      "z": 7.3,
+      "w": 2.5,
+      "d": 3
+    },
+    {
+      "id": "HG4",
+      "category": 4,
+      "x": -1,
+      "z": 7.3,
+      "w": 2.5,
+      "d": 3
+    },
+    {
+      "id": "HL1",
+      "category": 5,
       "x": -7,
       "z": 3.9,
       "w": 2.5,
       "d": 3
     },
     {
-      "id": "A4",
-      "category": 3,
+      "id": "HL2",
+      "category": 5,
       "x": -1,
       "z": 3.9,
       "w": 2.5,
       "d": 3
     },
     {
-      "id": "T1",
-      "category": 4,
+      "id": "GA1",
+      "category": 6,
       "x": -7,
       "z": -2.9,
       "w": 2.5,
       "d": 3
     },
     {
-      "id": "T2",
-      "category": 4,
+      "id": "GA2",
+      "category": 6,
       "x": -1,
       "z": -2.9,
       "w": 2.5,
       "d": 3
     },
     {
-      "id": "T3",
-      "category": 4,
+      "id": "GA3",
+      "category": 6,
       "x": -7,
       "z": -6.3,
       "w": 2.5,
       "d": 3
     },
     {
-      "id": "T4",
-      "category": 4,
+      "id": "GA4",
+      "category": 6,
       "x": -1,
       "z": -6.3,
       "w": 2.5,
       "d": 3
     },
     {
-      "id": "T5",
-      "category": 4,
+      "id": "GA5",
+      "category": 6,
       "x": -7,
       "z": -9.7,
       "w": 2.5,
       "d": 3
     },
     {
-      "id": "T6",
-      "category": 4,
+      "id": "GA6",
+      "category": 6,
       "x": -1,
       "z": -9.7,
       "w": 2.5,
       "d": 3
     },
     {
-      "id": "F1",
-      "category": 5,
+      "id": "FS1",
+      "category": 7,
       "x": 1.5,
       "z": -9.7,
       "w": 2.5,
       "d": 3
     },
     {
-      "id": "F2",
-      "category": 5,
+      "id": "FS2",
+      "category": 7,
       "x": 7.5,
       "z": -9.7,
       "w": 2.5,
       "d": 3
     },
     {
-      "id": "F3",
-      "category": 5,
-      "x": 1.5,
-      "z": -6.3,
-      "w": 2.5,
-      "d": 3
-    },
-    {
-      "id": "F4",
-      "category": 5,
-      "x": 7.5,
-      "z": -6.3,
-      "w": 2.5,
-      "d": 3
-    },
-    {
-      "id": "F5",
-      "category": 5,
+      "id": "FS3",
+      "category": 7,
       "x": 1.5,
       "z": -2.9,
       "w": 2.5,
       "d": 3
     },
     {
-      "id": "F6",
-      "category": 5,
+      "id": "FS4",
+      "category": 7,
       "x": 7.5,
       "z": -2.9,
       "w": 2.5,
       "d": 3
     },
     {
-      "id": "F7",
-      "category": 5,
+      "id": "FS5",
+      "category": 7,
       "x": 1.5,
       "z": 3.9,
       "w": 2.5,
       "d": 3
     },
     {
-      "id": "F8",
-      "category": 5,
+      "id": "FS6",
+      "category": 7,
       "x": 7.5,
       "z": 3.9,
       "w": 2.5,
       "d": 3
     },
     {
-      "id": "F9",
-      "category": 5,
+      "id": "FS7",
+      "category": 7,
       "x": 1.5,
       "z": 10.7,
       "w": 2.5,
       "d": 3
     },
     {
-      "id": "F10",
-      "category": 5,
+      "id": "FS8",
+      "category": 7,
       "x": 7.5,
       "z": 10.7,
       "w": 2.5,

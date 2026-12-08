@@ -33,6 +33,8 @@ const settings = Object.assign({
   earlyMinutes: 10,          // ... and this long before it starts
   callWindowMinutes: 10,     // a called walk-in must reach a gate within this time
   maxActiveBookings: 2,      // booth numbers one visitor can hold at once
+  maxGroupSize: 6,           // people on one ticket (a family or group enters together)
+  maxStayMinutes: 180,       // tickets still inside after this long are checked out automatically
   staffPin: "2468",          // demo PIN for the gate, booth and organiser pages
   port: 8140,
 }, old.settings || {});

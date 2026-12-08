@@ -18,19 +18,22 @@ svg text{font-family:-apple-system,Segoe UI,sans-serif}
 <body>
 <main class="wrap wide">
   <header class="bar"><div><small>BoothFlow · organiser</small><h1 id="ev">Dashboard</h1></div>
-    <div class="row"><span class="mute" id="clock"></span><a href="gate.html">Gate</a><a href="booth.html">Booth</a><a href="visit.html">Visitor</a><a href="/simulator">3D simulator</a></div></header>
+    <div class="row"><span class="mute" id="clock"></span><a href="gate.html">Gate</a><a href="booth.html">Booth</a><a href="visit.html">Visitor</a><a href="/simulator">3D simulator</a><a href="#" onclick="signOut();return false">Sign out</a></div></header>
   <div class="card" id="crowd"></div>
   <div class="kpis" id="kpis"></div>
   <div class="dash" style="margin-top:12px">
     <div>
       <div class="card"><h2>Mall level · live booth queues</h2><div id="map"></div>
         <div class="mute">Booth colour = category. The number on a booth = people waiting there. Event floor in the centre court.</div></div>
+      <div class="card"><h2>Visitor flow by gate · today</h2><div id="flowGate"></div><div id="balance" class="mute" style="margin-top:8px"></div></div>
+      <div class="card"><h2>Visitor flow by hour</h2><div id="flowHour"></div></div>
       <div class="card"><h2>Booths</h2><div id="booths"></div></div>
     </div>
     <div>
       <div class="card"><h2>Floor capacity</h2>
         <form id="capForm" class="row"><input id="cap" type="number" min="1" max="5000" style="width:110px"><button>Set</button><span class="mute grow">Most people allowed on the event floor at once.</span></form></div>
       <div class="card"><h2>Waiting list</h2><div id="waiting" class="mute"></div></div>
+      <div class="card"><h2>Inside the longest</h2><p class="mute" style="margin-top:0">Tickets close automatically after <span id="maxStay"></span> as a safety net. If staff confirm a group has left without passing an exit, close it here: it's recorded as an organiser check-out.</p><div id="longest" class="list"></div></div>
       <div class="card"><h2>Entry slots</h2><div id="slots" class="list"></div></div>
       <div class="card"><h2>Activity</h2><div id="log" class="list mute"></div></div>
       <div class="card row"><span class="grow mute">Clear every ticket and number (for demos).</span><button class="bad" onclick="resetAll()">Reset demo</button></div>
@@ -67,8 +70,8 @@ async function refresh() {
   $("crowd").innerHTML = meter(a);
   if (document.activeElement !== $("cap")) $("cap").value = a.capacity;
   const t = a.totals;
-  $("kpis").innerHTML = [[a.headcount, "on the floor now"], [a.room, "room for more"], [a.waiting, "in the waiting list"], [a.reserved, "places kept for bookings"],
-    [t.tickets, "entry tickets today"], [t.booked + " / " + t.walkins, "booked / walk-in"], [t.boothNumbers, "booth numbers issued"], [t.served, "visitors served at booths"]]
+  $("kpis").innerHTML = [[a.headcount, `people on the floor (${t.inside} tickets)`], [a.room, "room for more people"], [a.waiting, "groups in the waiting list"], [a.reserved, "places kept for bookings"],
+    [t.tickets, "entry tickets today"], [t.booked + " / " + t.walkins, "booked / walk-in"], [t.autoOut, "checked out automatically"], [t.served, "groups served at booths"]]
     .map(([v, l]) => `<div class="kpi"><b>${v}</b><span>${l}</span></div>`).join("");
   $("map").innerHTML = mapSVG(a);
   $("booths").innerHTML = `<table><tr><th>Category</th><th>Booth</th><th>Now serving</th><th>Waiting</th><th>Wait</th><th>Served</th></tr>${a.booths.map(b => {
@@ -78,9 +81,18 @@ async function refresh() {
   $("waiting").innerHTML = (a.called.length ? `<div>Called to the gate: ${a.called.map(esc).join(", ")}</div>` : "") + (a.waitingList.length ? `<div>Waiting: ${a.waitingList.map(esc).join(", ")}</div>` : "") || "Nobody is waiting.";
   const now = Date.now();
   $("slots").innerHTML = `<table><tr><th>Slot</th><th>Booked</th><th>Arrived</th></tr>${a.slots.filter(s => !s.past).slice(0, 16).map(s => `<tr><td>${s.label}</td><td>${s.booked} / ${s.cap}</td><td>${s.arrived}</td></tr>`).join("")}</table>`;
+  const f = a.flow, maxH = Math.max(1, ...f.byHour.map(h => Math.max(h.in, h.out)));
+  $("flowGate").innerHTML = `<table><tr><th>Gate</th><th>People in</th><th>People out</th></tr>${f.byGate.filter(g => g.kind === "entry" || g.out || !["office", "auto"].includes(g.id)).map(g => `<tr><td><span class="chip ${g.kind === "entry" ? "good" : "bad"}">${g.kind}</span> ${esc(g.name)}</td><td>${g.kind === "entry" ? g.in : "–"}</td><td>${g.kind === "exit" ? g.out : "–"}</td></tr>`).join("")}
+    <tr><th>Total</th><th>${f.totalIn}</th><th>${f.totalOut}</th></tr></table>`;
+  $("balance").innerHTML = f.balanced ? `✓ ${f.totalIn} in − ${f.totalOut} out = <b>${a.headcount}</b> people on the floor. Every movement went through a staffed gate.`
+    : `<b style="color:var(--bad)">Check: ${f.totalIn} in − ${f.totalOut} out ≠ ${a.headcount} on the floor.</b>`;
+  $("flowHour").innerHTML = `<table><tr><th>Hour</th><th>In</th><th></th><th>Out</th><th></th></tr>${f.byHour.map(h => `<tr><td>${h.hour}</td><td>${h.in}</td><td style="width:35%"><div class="meter"><i style="width:${h.in / maxH * 100}%"></i></div></td><td>${h.out}</td><td style="width:35%"><div class="meter full"><i style="width:${h.out / maxH * 100}%"></i></div></td></tr>`).join("")}</table>`;
+  $("maxStay").textContent = Math.round(CFG.maxStayMinutes / 6) / 10 + " hours";
+  $("longest").innerHTML = a.longestInside.length ? `<table><tr><th>Ticket</th><th>People</th><th>Inside for</th><th></th></tr>${a.longestInside.map(v => `<tr><td><b>${esc(v.code)}</b></td><td>${v.party}</td><td>${Math.round((now - v.inAt) / 60000)} min</td><td><button onclick="closeTicket('${v.code}')">Check out</button></td></tr>`).join("")}</table>` : `<p class="mute">Nobody inside.</p>`;
   $("log").innerHTML = a.log.map(l => `<div class="kv"><span>${esc(l.msg)}</span><span>${hhmm(l.t)}</span></div>`).join("") || "Nothing yet.";
 }
 $("capForm").onsubmit = async e => { e.preventDefault(); try { await api("POST", "/api/admin/capacity", { capacity: +$("cap").value }); toast("Capacity updated"); $("cap").blur(); } catch (err) { toast(err.message, true); } };
+async function closeTicket(code) { if (!confirm(`Check out ${code}? Do this only if the group has left.`)) return; try { const r = await api("POST", "/api/gate/checkout", { code, gate: "office" }); toast(r.message); } catch (e) { toast(e.message, true); } }
 async function resetAll() { if (!confirm("Clear all tickets and booth numbers?")) return; try { await api("POST", "/api/admin/reset"); toast("Reset"); } catch (e) { toast(e.message, true); } }
 staffGate(async () => { CFG = await api("GET", "/api/config"); live(refresh); });
 </script>

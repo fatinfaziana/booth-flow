@@ -116,11 +116,11 @@ td.act,th.act{font-weight:700;color:var(--ink)}
 <div id="sum" class="modal" hidden><div class="panel" id="sumBody"></div></div>
 <div id="rulesM" class="modal" hidden><div class="panel">
   <h2>Kaizen rules in this layout</h2>
-  <div class="ph-sub">38 vendor booths in 6 categories, in a 52 × 34 m mall atrium. Same booths and same hall in both layouts.</div>
+  <div class="ph-sub">40 vendor booths in 8 categories typical of Malaysian mall events, in the centre court of a mall level. Same booths and same hall in both layouts.</div>
   <ol class="rules">
-    <li><b>Cell division by category</b><span>Booths are grouped into category cells sized to demand: Food 10, Makeup 8, Clothes 6, Tech 6, Drinks 4, Arts &amp; crafts 4. Makeup gets more booths because it has the longest service time. They're placed in the order people shop: grab-and-go Drinks first, then Clothes and Makeup, then Arts &amp; crafts and Tech, and Food last as the anchor that pulls people past every cell, right beside the food court. The traditional layout mixes the same booths across a grid.</span></li>
-    <li><b>One-way serpentine with a shortcut</b><span>Four one-way aisles zig-zag through the hall, with booths standing back-to-back between them. A one-way shortcut aisle runs left to right across the middle, so you can skip the half of an aisle you don't need. It also leads straight into the food court. That fits 38 booths plus a food court and a stage, and no aisle has two-way traffic.</span></li>
-    <li><b>Few gates, each where it's needed (3 in, 3 out)</b><span>Entry 1 (main corridor) starts at Drinks. Entry 2 (escalator and lift lobby) joins at Makeup for people who don't want drinks or clothes. Entry 3 lets food-only visitors walk straight into the food court. Exit 3 (main corridor, after Makeup), Exit 2 (back, to car park lifts and toilets) and Exit 1 (main corridor, after the food court) mean you leave as soon as your list is done. Incoming and outgoing streams never meet.</span></li>
+    <li><b>Cell division by category</b><span>Booths are grouped into category cells sized to demand: Food &amp; Snacks 8, Fashion &amp; Apparel 6, Beauty &amp; Skincare 6, Gadgets &amp; Accessories 6, Beverages 4, Kids &amp; Toys 4, Handicrafts &amp; Gifts 4, Home &amp; Living 2. They're placed in the order people shop: grab-and-go Beverages first, then Fashion &amp; Apparel and Beauty &amp; Skincare side by side, Kids &amp; Toys, then Handicrafts &amp; Gifts, Home &amp; Living and Gadgets &amp; Accessories, and Food &amp; Snacks last as the anchor that pulls people past every cell, right beside the food court. The traditional layout mixes the same booths across a grid.</span></li>
+    <li><b>One-way serpentine with a shortcut</b><span>Four one-way aisles zig-zag through the hall, with booths standing back-to-back between them. A one-way shortcut aisle runs left to right across the middle, so you can skip the half of an aisle you don't need. It also leads straight into the food court. No aisle has two-way traffic.</span></li>
+    <li><b>Few gates, each where it's needed (3 in, 3 out)</b><span>Entry 1 (main corridor) starts at Beverages. Entry 2 (escalator and lift lobby) joins at Beauty &amp; Skincare for people who don't want beverages or fashion. Entry 3 lets food-only visitors walk straight into the food court. Exit 3 (main corridor, after Kids &amp; Toys), Exit 2 (back, to car park lifts and toilets) and Exit 1 (main corridor, after the food court) mean you leave as soon as your list is done. Incoming and outgoing streams never meet.</span></li>
     <li><b>Shortest one-way route</b><span>The app plans each visitor's route over the one-way aisles and picks the booth in each category with the best slot, taking the walk into account, plus the nearest exit. No forced walking (motion waste).</span></li>
     <li><b>Heijunka (level loading)</b><span>For each category on your list the app books whichever of its booths has the earliest free slot, so one popular booth doesn't get a long line while its neighbours sit empty.</span></li>
     <li><b>Pull, just-in-time slots</b><span>Each slot is timed to when you will reach that booth on your route. If you arrive early you keep browsing nearby. You only step up when it's your turn.</span></li>
@@ -137,14 +137,17 @@ td.act,th.act{font-weight:700;color:var(--ink)}
 <script>
 /*SIM-START*/
 const OPEN=10*60, CLOSE=22*60, WALK=14;
-const CATS=[  // in walking order along the BoothFlow loop
-  {n:"Drinks",ab:"D",col:0x2fa3c4,css:"#2fa3c4",svc:1.5,p:.5},
-  {n:"Clothes",ab:"C",col:0xd9708a,css:"#d9708a",svc:4,p:.45},
-  {n:"Makeup",ab:"M",col:0xb36bd1,css:"#b36bd1",svc:5,p:.35},
-  {n:"Arts & crafts",ab:"A",col:0x7fae3e,css:"#7fae3e",svc:3,p:.28},
-  {n:"Tech",ab:"T",col:0x4a6fd1,css:"#4a6fd1",svc:4.5,p:.35},
-  {n:"Food",ab:"F",col:0xe08a2e,css:"#e08a2e",svc:2.5,p:.55},
+const CATS=[  // booth categories typical of Malaysian mall events, in walking order along the BoothFlow route
+  {n:"Beverages",ab:"BV",col:0x2fa3c4,css:"#2fa3c4",svc:1.5,p:.5},
+  {n:"Fashion & Apparel",ab:"FA",col:0xd9708a,css:"#d9708a",svc:5,p:.45},
+  {n:"Beauty & Skincare",ab:"BS",col:0xb36bd1,css:"#b36bd1",svc:5,p:.4},
+  {n:"Kids & Toys",ab:"KT",col:0xe5b52f,css:"#c9981a",svc:3,p:.2},
+  {n:"Handicrafts & Gifts",ab:"HG",col:0x7fae3e,css:"#6a9a2e",svc:3,p:.18},
+  {n:"Home & Living",ab:"HL",col:0x8a7560,css:"#8a7560",svc:3.5,p:.15},
+  {n:"Gadgets & Accessories",ab:"GA",col:0x4a6fd1,css:"#4a6fd1",svc:4,p:.3},
+  {n:"Food & Snacks",ab:"FS",col:0xe08a2e,css:"#e08a2e",svc:2.5,p:.6,food:true},
 ];
+const FOOD=CATS.findIndex(c=>c.food), LOUNGE_Z=CATS.length;   // index of the food category; index of the food-court lighting zone
 const P=(x,z)=>({x,z});
 const KWM2=0.035, TARIFF=0.45, DIM=.35;
 let DEMAND=1;
@@ -156,7 +159,7 @@ function genDay(seed){
   for(;;){t+=-Math.log(1-r())/lmax;if(t>CLOSE-45)break;
     if(r()>=rate(t)/lmax)continue;
     let plan=CATS.map((c,k)=>r()<c.p?k:-1).filter(k=>k>=0);
-    if(!plan.length)plan=[Math.floor(r()*6)];
+    if(!plan.length)plan=[Math.floor(r()*CATS.length)];
     while(plan.length>4)plan.splice(Math.floor(r()*plan.length),1);
     const u=r();let src=0;for(let acc=0;src<SOURCES.length-1;src++){acc+=SOURCES[src].w;if(u<acc)break}
     L.push({id:++n,t,plan,svc:CATS.map(c=>c.svc*(.6+.8*r())),pat:6+r()*14,sx:(r()-.5)*40,ex:(r()-.5)*6,sit:4+r()*8,src})}
@@ -172,13 +175,13 @@ const LX=[-21,-12.5,-4,4.5], ZF=HZ-3, ZB=-13, ZM=(ZF+ZB)/2;
 // booths on each aisle, split into the half before and the half after the shortcut, in walking order: [category, count]
 // (at most 6 booths per half; even counts, booths face each other in pairs)
 const LEGS=[
-  {halves:[[[0,4]],[[1,6]]]},   // down: Drinks, then Clothes
-  {halves:[[[2,4]],[[2,4]]]},   // up:   Makeup
-  {halves:[[[3,4]],[[4,6]]]},   // down: Arts & crafts, then Tech
-  {halves:[[[5,6]],[[5,4]]]},   // up:   Food
+  {halves:[[[0,4]],[[1,6]]]},          // down: Beverages | Fashion & Apparel
+  {halves:[[[2,6]],[[3,4]]]},          // up:   Beauty & Skincare | Kids & Toys
+  {halves:[[[4,4],[5,2]],[[6,6]]]},    // down: Handicrafts & Gifts, Home & Living | Gadgets & Accessories
+  {halves:[[[7,4]],[[7,4]]]},          // up:   Food & Snacks (beside the food court)
 ];
 // gates: Entry 1 main corridor, Entry 2 escalator side, Entry 3 food court; Exit 1 main corridor after Food,
-// Exit 2 back (car park lifts, toilets), Exit 3 main corridor after Makeup
+// Exit 2 back (car park lifts, toilets), Exit 3 main corridor after Kids & Toys
 const SIDE_DOOR_Z=ZB, E3_X=23.5, X1_X=16, X2_X=0, X3_X=(LX[1]+LX[2])/2, BACK_Z=-HZ+1.2;
 // food court seating and pop-up stage, to the right of the serpentine
 const LZ={x0:10,x1:22,z0:-9,z1:HZ-4}, STAGE={x0:11,x1:21,z0:-16.5,z1:-13.5};
@@ -228,7 +231,7 @@ E("M0","M1","cross");E("M1","M2","cross");E("M2","M3","cross");E("M3","FC","cros
 E("B0","BC0","corr");E("BC0","BC1","corr");E("BC1","X2","exit");E("X2N","X2","exit");E("X3N","X3","exit");
 E("T3","FCT","fc");E("T3","XQ","exit");E("XQ","X1","exit");
 const EXIT_OUT={X1:[P(X1_X,HZ+2.5),P(X1_X+3,HZ+3.5)],X2:[P(X2_X,-HZ-3)],X3:[P(X3_X,HZ+2.5),P(X3_X-3,HZ+3.5)]};
-const EXIT_NAME={X1:"Exit 1 (main corridor)",X2:"Exit 2 (back · car park lifts & toilets)",X3:"Exit 3 (main corridor, after Makeup)"};
+const EXIT_NAME={X1:"Exit 1 (main corridor)",X2:"Exit 2 (back · car park lifts & toilets)",X3:"Exit 3 (main corridor, after Kids & Toys)"};
 // all-pairs shortest one-way paths (Floyd–Warshall; the graph is tiny)
 const NN=Object.keys(NODES),NI=Object.fromEntries(NN.map((n,i)=>[n,i]));
 const DIST=NN.map(()=>NN.map(()=>Infinity)),NEXT=NN.map(()=>NN.map(()=>-1));
@@ -283,7 +286,7 @@ const FLOW_B=mkFlowBooths(), TRAD_B=mkTradBooths();
 const ZONES=CATS.map((c,k)=>{let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;
   for(const b of FLOW_B)if(b.cat===k){x0=Math.min(x0,b.x-b.sx/2,b.ax-AISLE/2);x1=Math.max(x1,b.x+b.sx/2,b.ax+AISLE/2);z0=Math.min(z0,b.z-b.sz/2,b.az-AISLE/2);z1=Math.max(z1,b.z+b.sz/2,b.az+AISLE/2)}
   return{x0,x1,z0,z1,a:(x1-x0)*(z1-z0)}}).concat([{...LZ,a:(LZ.x1-LZ.x0)*(LZ.z1-LZ.z0),lounge:true}]);
-const ZONE_A=ZONES.reduce((s,z)=>s+z.a,0), LOUNGE_A=Math.round(ZONES[6].a+(STAGE.x1-STAGE.x0)*(STAGE.z1-STAGE.z0));
+const ZONE_A=ZONES.reduce((s,z)=>s+z.a,0), LOUNGE_A=Math.round(ZONES[LOUNGE_Z].a+(STAGE.x1-STAGE.x0)*(STAGE.z1-STAGE.z0));
 
 class Sim{
   constructor(mode,day){
@@ -329,7 +332,7 @@ class Sim{
     this.t+=dt;
     while(this.i<this.day.length&&this.day[this.i].t<=this.t)this.spawn(this.day[this.i++]);
     for(const b of this.booths){
-      if(b.cur&&this.t>=b.until){const a=b.cur;b.cur=null;this.st.visits++;a.visits++;a.log[b.cat]="done";if(b.cat===5)a.food=true;this.next(a)}
+      if(b.cur&&this.t>=b.until){const a=b.cur;b.cur=null;this.st.visits++;a.visits++;a.log[b.cat]="done";if(b.cat===FOOD)a.food=true;this.next(a)}
       if(b.cur)continue;
       if(this.mode==="trad"){const h=b.line[0];if(h&&Math.hypot(h.x-b.fx,h.z-b.fz)<.2)this.serve(h,b)}
       else{let h=null;for(const a of b.book)if(a.state==="ready"&&!a.path.length&&(!h||a.slot<h.slot))h=a;if(h)this.serve(h,b)}
@@ -397,7 +400,7 @@ class Sim{
 /*SIM-END*/
 
 /* ================= APP STATE ================= */
-let seed=Date.now()%100000,day,sims,mode="flow",speed=3,ended=false,youPick=new Set([0,3,5]);
+let seed=Date.now()%100000,day,sims,mode="flow",speed=3,ended=false,youPick=new Set([1,6,7]);
 function newDay(){
   DEMAND=+document.getElementById("demand").value;
   day=genDay(seed++);sims={trad:new Sim("trad",day),flow:new Sim("flow",day)};ended=false;
@@ -449,8 +452,8 @@ function renderStats(){
    <table><thead><tr><th>Cell</th><th>Serving</th><th>Next free slot</th><th>Lights</th></tr></thead><tbody>${CATS.map((c,k)=>{
      const bs=f.booths.filter(b=>b.cat===k),serving=bs.filter(b=>b.cur).length,wait=Math.max(0,Math.min(...bs.map(b=>b.nextFree))-f.t);
      return`<tr><td><i class="sw" style="background:${c.css}"></i>${c.n}</td><td>${bs.map(b=>`<i class="dot ${b.cur?"on":""}"></i>`).join("")}</td><td>${wait<.5?"now":"in "+Math.ceil(wait)+" min"}</td><td>${f.zones[k].on?"full":"dimmed"}</td></tr>`}).join("")}
-   <tr><td>Food court</td><td>${f.agents.filter(a=>a.state==="sit").length} seated</td><td></td><td>${f.zones[6].on?"full":"dimmed"}</td></tr></tbody></table>
-   <div class="note" style="margin-top:6px">Flow: Entry 1 (main corridor), Entry 2 (escalator) or Entry 3 (food court) → one-way serpentine with a shortcut aisle → whichever of Exit 3 (after Makeup), Exit 2 (back) or Exit 1 (after Food) is closest.</div>`;
+   <tr><td>Food court</td><td>${f.agents.filter(a=>a.state==="sit").length} seated</td><td></td><td>${f.zones[LOUNGE_Z].on?"full":"dimmed"}</td></tr></tbody></table>
+   <div class="note" style="margin-top:6px">Flow: Entry 1 (main corridor), Entry 2 (escalator) or Entry 3 (food court) → one-way serpentine with a shortcut aisle → whichever of Exit 3 (after Kids & Toys), Exit 2 (back) or Exit 1 (after Food & Snacks) is closest.</div>`;
 }
 $("ph").addEventListener("click",e=>{
   if(e.target.id==="join")addYou();
@@ -489,7 +492,7 @@ function renderPhone(){
     h=top+tripList(a,s)+`<div class="kv" style="margin-top:6px"><span>Standing in lines</span><b>${a.stand.toFixed(0)} min</b></div>`;
   }else{
     const b=a.booth;let top;
-    if(a.goal==="kiosk"||a.state==="scan")top=`<span class="chip amber">Check-in</span><div class="ph-h" style="margin-top:6px">Scan the QR code at Entry ${a.entry}</div><div class="ph-sub">${a.entry===1?"Your list has drinks or clothes, so you start the loop from the main corridor.":a.entry===3?"You only want food, so you come straight into the food court. No need to walk the whole event.":"You skip drinks and clothes, so you come in by the escalator and join the loop at Makeup."}</div>`;
+    if(a.goal==="kiosk"||a.state==="scan")top=`<span class="chip amber">Check-in</span><div class="ph-h" style="margin-top:6px">Scan the QR code at Entry ${a.entry}</div><div class="ph-sub">${a.entry===1?"Your list has beverages or fashion, so you start from the main corridor.":a.entry===3?"You only want food, so you come straight into the food court. No need to walk the whole event.":"You skip beverages and fashion, so you come in by the escalator and start at Beauty & Skincare."}</div>`;
     else if(a.state==="browse")top=`<span class="chip blue">Browsing</span><div class="ph-h" style="margin-top:6px">Your slot at ${b.n} is ${hm(a.slot)}</div><div class="ph-sub">In ${Math.max(1,Math.ceil(a.slot-s.t))} min. Look around the ${CATS[b.cat].n} cell. We'll ping you.</div>`;
     else if(a.state==="ready")top=`<span class="chip green">${b.n}</span><div class="ping">🔔 It's your slot. Step up to ${b.n}.</div>`;
     else if(a.state==="serve")top=`<span class="chip green">Being served</span><div class="ph-h" style="margin-top:6px">${b.n} · ${CATS[b.cat].n}</div>`;
@@ -591,7 +594,7 @@ const lampM=()=>mat(0xffffff,{emissive:0xfff2cc,emissiveIntensity:1});
 // traditional: one shared door, full lighting
 for(const s of[-1,1])box(.4,3.4,.4,mat(0xb8892b),s*2.6,1.7,HZ,tradG);
 box(5.6,.4,.5,mat(0xb8892b),0,3.4,HZ,tradG);label("Door · in + out",0,4.6,HZ,.75,"#8a5a12",tradG);
-for(let i=-1;i<=1;i++)for(let j=0;j<2;j++)box(2.4,.2,2.4,lampM(),i*16,11,-8+j*14,tradG);
+for(let i=-1;i<=1;i++)for(let j=0;j<2;j++)box(1,.15,1,lampM(),i*16,11,-8+j*14,tradG);
 label("Categories mixed · two-way aisles",0,7,-HZ,.8,"#8a5a12",tradG);
 
 // BoothFlow: loop aisle with arrows, cell tints, gates, lounge
@@ -605,9 +608,9 @@ for(const e of EDGES){if(!["leg","turn","cross","corr"].includes(e.type))continu
   for(let t=1.6;t<e.len-1;t+=4.2){const a=new THREE.Mesh(chevG,e.type==="corr"?exitArrowM:arrowM);
     a.position.set(A.x+e.d.x*t,.07,A.z+e.d.z*t);a.rotation.x=-Math.PI/2;a.rotation.z=-Math.atan2(e.d.x,e.d.z)+Math.PI;flowG.add(a)}}
 label("Shortcut aisle · one way →",X3_X,2.4,ZM,.65,"#1f6b3f",flowG);
-const zoneMats=ZONES.map((z,k)=>{const col=k<6?CATS[k].col:0x22b3a0;const m=mat(col,{emissive:col,emissiveIntensity:.25,transparent:true,opacity:.3});
+const zoneMats=ZONES.map((z,k)=>{const col=k<CATS.length?CATS[k].col:0x22b3a0;const m=mat(col,{emissive:col,emissiveIntensity:.25,transparent:true,opacity:.3});
   plane(z.x1-z.x0,z.z1-z.z0,m,(z.x0+z.x1)/2,(z.z0+z.z1)/2,.015,flowG);return m});
-const zoneLamps=ZONES.map(z=>box(2.4,.2,2.4,lampM(),(z.x0+z.x1)/2,11,(z.z0+z.z1)/2,flowG));
+const zoneLamps=ZONES.map(z=>box(1,.15,1,lampM(),(z.x0+z.x1)/2,11,(z.z0+z.z1)/2,flowG));
 CATS.forEach((c,k)=>{const z=ZONES[k];label(c.n+" · "+FLOW_B.filter(b=>b.cat===k).length,(z.x0+z.x1)/2,6.4,(z.z0+z.z1)/2,.9,c.css,flowG)});
 function gate(x,z,rot,txt,col,css){const g=new THREE.Group();for(const s of[-1,1]){const p=new THREE.Mesh(new THREE.BoxGeometry(.4,3.6,.4),mat(col));p.position.set(s*2.2,1.8,0);g.add(p)}
   const t=new THREE.Mesh(new THREE.BoxGeometry(4.8,.45,.5),mat(col,{emissive:col,emissiveIntensity:.4}));t.position.y=3.6;g.add(t);g.position.set(x,0,z);g.rotation.y=rot;flowG.add(g);label(txt,x,5,z,.75,css,flowG)}
