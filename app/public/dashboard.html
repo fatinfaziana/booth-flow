@@ -7,95 +7,234 @@
 <title>Organiser dashboard · JAFlow</title>
 <link rel="stylesheet" href="style.css">
 <style>
-.dash{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr);gap:12px}
-@media (max-width:980px){.dash{grid-template-columns:1fr}}
-.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+@media (max-width:700px){.kpis{grid-template-columns:repeat(2,1fr)}}
 .kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px}
 .kpi b{display:block;font-size:26px;font-variant-numeric:tabular-nums}
 .kpi span{color:var(--mute);font-size:12px}
-svg text{font-family:-apple-system,Segoe UI,sans-serif}
+.ctrl{display:grid;grid-template-columns:minmax(0,1.4fr) auto auto;gap:12px;align-items:center}
+@media (max-width:900px){.ctrl{grid-template-columns:1fr}}
+.pause{font-size:16px;padding:12px 18px}
+.pause.on{background:var(--bad);color:#fff;border-color:var(--bad)}
+.tabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:12px;border-bottom:1px solid var(--line)}
+.tabs button{border:0;border-bottom:3px solid transparent;border-radius:0;background:transparent;padding:10px 14px}
+.tabs button.on{border-bottom-color:var(--ink)}
+.lay{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(300px,1fr);gap:12px}
+@media (max-width:980px){.lay{grid-template-columns:1fr}}
+svg text{font-family:-apple-system,Segoe UI,sans-serif;pointer-events:none}
+svg .hit{cursor:pointer}
+svg .hit:hover{stroke:var(--ink);stroke-width:.4}
+.sel{stroke:var(--ink)!important;stroke-width:.7!important}
+.bars td{padding:3px 6px}
+.st{font-size:11px}
+input.small{padding:6px 8px;width:120px;text-transform:uppercase}
+tr.click{cursor:pointer}tr.click:hover{background:color-mix(in srgb,var(--mute) 10%,transparent)}
+.panelh{display:flex;justify-content:space-between;align-items:center;gap:8px}
 </style>
 </head>
 <body>
 <main class="wrap wide">
   <header class="bar"><div><small>JAFlow · organiser</small><h1 id="ev">Dashboard</h1></div>
-    <div class="row"><span class="mute" id="clock"></span><a href="gate.html">Gate</a><a href="booth.html">Booth</a><a href="/">Visitor page</a><a href="/staff">Staff hub</a><a href="/simulator">3D simulator</a><a href="#" onclick="signOut();return false">Sign out</a></div></header>
-  <div class="card" id="crowd"></div>
+    <div class="row"><span class="mute" id="clock"></span><a href="/simulator" target="_blank">3D layout ↗</a><a href="gate.html" target="_blank">Gate page ↗</a><a href="booth.html" target="_blank">Booth page ↗</a><a href="/" target="_blank">Visitor page ↗</a><a href="/staff">Staff hub</a><a href="#" onclick="signOut();return false">Sign out</a></div></header>
+
+  <div class="card ctrl">
+    <div id="crowd"></div>
+    <form id="capForm" class="row"><label class="mute" for="cap">Floor limit</label><input id="cap" type="number" min="1" max="5000" style="width:100px"><button>Set</button></form>
+    <button id="pauseBtn" class="pause" onclick="togglePause()">Pause entry</button>
+  </div>
   <div class="kpis" id="kpis"></div>
-  <div class="dash" style="margin-top:12px">
-    <div>
-      <div class="card"><h2>Mall level · live booth queues</h2><div id="map"></div>
-        <div class="mute">Booth colour = category. The number on a booth = people waiting there. Event floor in the centre court.</div></div>
+
+  <nav class="tabs" id="tabs">
+    <button data-t="layout">Layout &amp; controls</button><button data-t="flow">Entries &amp; exits</button><button data-t="booths">Booths</button><button data-t="slots">Slots &amp; waiting</button><button data-t="log">Activity</button>
+  </nav>
+
+  <section data-tab="layout">
+    <div class="lay">
+      <div class="card">
+        <div class="panelh"><h2 style="margin:0">Event layout · live</h2><div class="row"><label class="mute"><input type="checkbox" id="wholeMall"> Show whole mall level</label><a href="/simulator" target="_blank"><button>Open 3D layout ↗</button></a></div></div>
+        <div id="map" style="margin-top:8px"></div>
+        <div class="mute">Click a <b>gate</b> (green = entry, orange = exit, grey = closed) or a <b>booth</b> (number = people waiting) to manage it.</div>
+      </div>
+      <div class="card" id="panel"></div>
+    </div>
+  </section>
+
+  <section data-tab="flow" hidden>
+    <div class="lay">
       <div class="card"><h2>Visitor flow by gate · today</h2><div id="flowGate"></div><div id="balance" class="mute" style="margin-top:8px"></div></div>
       <div class="card"><h2>Visitor flow by hour</h2><div id="flowHour"></div></div>
-      <div class="card"><h2>Booths</h2><div id="booths"></div></div>
     </div>
-    <div>
-      <div class="card"><h2>Floor capacity</h2>
-        <form id="capForm" class="row"><input id="cap" type="number" min="1" max="5000" style="width:110px"><button>Set</button><span class="mute grow">Most people allowed on the event floor at once.</span></form></div>
-      <div class="card"><h2>Waiting list</h2><div id="waiting" class="mute"></div></div>
-      <div class="card"><h2>Inside the longest</h2><p class="mute" style="margin-top:0">Tickets close automatically after <span id="maxStay"></span> as a safety net. If staff confirm a group has left without passing an exit, close it here: it's recorded as an organiser check-out.</p><div id="longest" class="list"></div></div>
-      <div class="card"><h2>Entry slots</h2><div id="slots" class="list"></div></div>
-      <div class="card"><h2>Activity</h2><div id="log" class="list mute"></div></div>
-      <div class="card row"><span class="grow mute">Clear every ticket and number (for demos).</span><button class="bad" onclick="resetAll()">Reset demo</button></div>
+    <div class="card"><div class="panelh"><h2 style="margin:0">Entry &amp; exit register</h2>
+      <div class="row"><input id="q" class="small" placeholder="Ticket no."><select id="filt"><option value="">All tickets</option><option value="inside">Inside now</option><option value="left">Left</option><option value="waiting">Waiting / called</option><option value="booked">Booked, not in yet</option><option value="expired">Expired / cancelled</option></select></div></div>
+      <div id="register" class="list" style="max-height:480px;margin-top:8px"></div></div>
+  </section>
+
+  <section data-tab="booths" hidden><div class="card"><h2>All booths</h2><p class="mute" style="margin-top:0">Click a booth to open its controls on the layout.</p><div id="booths"></div></div></section>
+
+  <section data-tab="slots" hidden>
+    <div class="lay">
+      <div>
+        <div class="card"><h2>Waiting list</h2><div id="waiting" class="mute"></div></div>
+        <div class="card"><h2>Inside the longest</h2><p class="mute" style="margin-top:0">Tickets close automatically after <span id="maxStay"></span> as a safety net. If staff confirm a group has left without passing an exit, close it here: it's recorded as an organiser check-out.</p><div id="longest" class="list"></div></div>
+      </div>
+      <div class="card"><h2>Entry slots</h2><div id="slots" class="list" style="max-height:520px"></div></div>
     </div>
-  </div>
+  </section>
+
+  <section data-tab="log" hidden>
+    <div class="card"><h2>Activity</h2><div id="log" class="list mute" style="max-height:560px"></div></div>
+    <div class="card row"><span class="grow mute">Clear every ticket, number and flow record (for demos only).</span><button class="bad" onclick="resetAll()">Reset demo</button></div>
+  </section>
 </main>
 <script src="common.js"></script>
 <script>
-let CFG;
-function mapSVG(a) {
+let CFG, A = null, sel = null, tab = location.hash.slice(1) || "layout", party = 1;
+const ppl = n => `${n} ${n === 1 ? "person" : "people"}`;
+const STATUS = { booked: "Booked", waiting: "Waiting", called: "Called to gate", inside: "Inside", left: "Left", expired: "Expired", cancelled: "Cancelled" };
+const CHIP = { inside: "good", left: "", waiting: "warn", called: "warn", booked: "blue", expired: "bad", cancelled: "bad" };
+const catOf = id => CFG.booths.find(b => b.id === id);
+
+/* ---------- tabs ---------- */
+function setTab(t) {
+  tab = t; history.replaceState(null, "", "#" + t);
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === t));
+  document.querySelectorAll("section[data-tab]").forEach(s => s.hidden = s.dataset.tab !== t);
+  if (t === "flow") loadRegister();
+}
+$("tabs").onclick = e => e.target.dataset.t && setTab(e.target.dataset.t);
+
+/* ---------- map ---------- */
+function mapSVG() {
+  const whole = $("wholeMall").checked, m = CFG.mall, H = CFG.hall, q = Object.fromEntries(A.booths.map(b => [b.id, b])), G = Object.fromEntries(A.gates.map(g => [g.id, g]));
   const R = (r, fill, extra = "") => `<rect x="${r.x0}" y="${-r.z1}" width="${r.x1 - r.x0}" height="${r.z1 - r.z0}" fill="${fill}" ${extra}/>`;
   const T = (x, z, s, size = 2.2, fill = "currentColor", w = 600) => `<text x="${x}" y="${-z}" font-size="${size}" text-anchor="middle" dominant-baseline="middle" fill="${fill}" font-weight="${w}">${esc(s)}</text>`;
-  const m = CFG.mall, H = CFG.hall, q = Object.fromEntries(a.booths.map(b => [b.id, b]));
-  let s = `<svg viewBox="-94 -38 188 76" style="width:100%;height:auto;color:var(--ink)">`;
+  const vb = whole ? "-94 -38 188 76" : `${-H.w / 2 - 9} ${-H.d / 2 - 7} ${H.w + 18} ${H.d + 14}`;
+  let s = `<svg viewBox="${vb}" style="width:100%;height:auto;color:var(--ink)">`;
   s += m.corridors.map(c => R(c, "color-mix(in srgb,var(--mute) 14%,transparent)")).join("");
-  s += m.shops.map(c => R(c, "color-mix(in srgb,var(--mute) 32%,transparent)", 'stroke="var(--bg)" stroke-width=".4"')).join("");
+  s += m.shops.map(c => R(c, "color-mix(in srgb,var(--mute) 30%,transparent)", 'stroke="var(--bg)" stroke-width=".4"')).join("");
   s += m.anchors.map(c => R(c, "color-mix(in srgb,var(--mute) 40%,transparent)") + T((c.x0 + c.x1) / 2, 0, c.n, 3)).join("");
-  s += m.rooms.map(c => R(c, "color-mix(in srgb,var(--blue) 25%,transparent)") + T((c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2, c.n, 1.8)).join("");
-  s += T(0, 35, "Main entrance", 2);
+  s += m.rooms.map(c => R(c, "color-mix(in srgb,var(--blue) 25%,transparent)") + T((c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2, c.n, 1.6)).join("");
+  s += T(0, H.d / 2 + 4.5, "Main mall corridor", 1.6, "var(--mute)", 500);
   s += R({ x0: -H.w / 2, x1: H.w / 2, z0: -H.d / 2, z1: H.d / 2 }, "var(--panel)", 'stroke="var(--ink)" stroke-width=".3"');
-  s += R(CFG.foodCourt, "color-mix(in srgb,#22b3a0 25%,transparent)") + T((CFG.foodCourt.x0 + CFG.foodCourt.x1) / 2, 2, "Food court", 1.8, "#17766a");
-  s += R(CFG.stage, "color-mix(in srgb,#3b3f6e 40%,transparent)") + T((CFG.stage.x0 + CFG.stage.x1) / 2, (CFG.stage.z0 + CFG.stage.z1) / 2, "Stage", 1.6);
+  s += R(CFG.foodCourt, "color-mix(in srgb,#22b3a0 22%,transparent)") + T((CFG.foodCourt.x0 + CFG.foodCourt.x1) / 2, 4, "Food court", 1.7, "#17766a");
+  s += R(CFG.stage, "color-mix(in srgb,#3b3f6e 40%,transparent)") + T((CFG.stage.x0 + CFG.stage.x1) / 2, (CFG.stage.z0 + CFG.stage.z1) / 2, "Stage", 1.5);
   for (const b of CFG.booths) {
-    const st = q[b.id], c = CFG.categories[b.category].color;
-    s += `<rect x="${b.x - b.w / 2}" y="${-b.z - b.d / 2}" width="${b.w}" height="${b.d}" fill="${c}" opacity="${st && st.open ? 1 : .3}" rx=".3"><title>${b.id}: ${st ? st.queue : 0} waiting</title></rect>`;
-    if (st && st.queue) s += T(b.x, b.z, st.queue, 1.9, "#fff", 800);
+    const st = q[b.id], c = CFG.categories[b.category].color, on = sel && sel.kind === "booth" && sel.id === b.id;
+    s += `<rect class="hit${on ? " sel" : ""}" data-booth="${b.id}" x="${b.x - b.w / 2}" y="${-b.z - b.d / 2}" width="${b.w}" height="${b.d}" fill="${c}" opacity="${st && st.open ? 1 : .3}" rx=".3"><title>${b.id} · ${esc(CFG.categories[b.category].name)}: ${st ? st.queue : 0} waiting</title></rect>`;
+    s += st && st.queue ? T(b.x, b.z, st.queue, 1.8, "#fff", 800) : T(b.x, b.z, b.id, .95, "#fff", 700);
   }
-  for (const g of CFG.gates) s += `<circle cx="${g.x}" cy="${-g.z}" r="1.3" fill="${g.kind === "entry" ? "#2f8f57" : "#e08a2e"}"><title>${esc(g.name)}</title></circle>` + T(g.x, g.z + (g.z > 0 ? 2.6 : -2.6), g.id, 1.7, g.kind === "entry" ? "#2f8f57" : "#e08a2e", 800);
+  for (const g of CFG.gates) {
+    const st = G[g.id], open = st && st.open, col = !open ? "#8a9196" : g.kind === "entry" ? "#2f8f57" : "#e08a2e", on = sel && sel.kind === "gate" && sel.id === g.id;
+    s += `<circle class="hit${on ? " sel" : ""}" data-gate="${g.id}" cx="${g.x}" cy="${-g.z}" r="2" fill="${col}"><title>${esc(g.name)}${open ? "" : " (closed)"}</title></circle>`;
+    s += T(g.x, g.z, g.id, 1.3, "#fff", 800);
+    const lz = g.z > 0 ? g.z + 3.4 : g.z < -H.d / 2 + .1 ? g.z - 3.4 : g.z, lx = Math.abs(g.z) < H.d / 2 - .1 ? g.x + (g.x < 0 ? -5.5 : 5.5) : g.x;
+    s += T(lx, lz, `${g.kind === "entry" ? "↓" : "↑"} ${g.kind === "entry" ? st.in : st.out}`, 1.6, col, 800);
+  }
   return s + `</svg>`;
 }
-async function refresh() {
-  const a = await api("GET", "/api/admin");
-  $("ev").textContent = a.name; $("clock").textContent = hhmm(a.now) + (a.demo ? " · demo day" : "");
-  $("crowd").innerHTML = meter(a);
-  if (document.activeElement !== $("cap")) $("cap").value = a.capacity;
-  const t = a.totals;
-  $("kpis").innerHTML = [[a.headcount, `people on the floor (${t.inside} tickets)`], [a.room, "room for more people"], [a.waiting, "groups in the waiting list"], [a.reserved, "places kept for bookings"],
-    [t.tickets, "entry tickets today"], [t.booked + " / " + t.walkins, "booked / walk-in"], [t.autoOut, "checked out automatically"], [t.served, "groups served at booths"]]
-    .map(([v, l]) => `<div class="kpi"><b>${v}</b><span>${l}</span></div>`).join("");
-  $("map").innerHTML = mapSVG(a);
-  $("booths").innerHTML = `<table><tr><th>Category</th><th>Booth</th><th>Now serving</th><th>Waiting</th><th>Wait</th><th>Served</th></tr>${a.booths.map(b => {
-    const c = CFG.categories[b.category];
-    return `<tr style="opacity:${b.open ? 1 : .5}"><td><span class="sw" style="background:${c.color}"></span>${esc(c.name)}</td><td><b>${b.id}</b>${b.open ? "" : " (closed)"}</td><td>${esc(b.nowServing || "–")}</td><td>${b.queue}</td><td>${b.waitMin} min</td><td>${b.served}</td></tr>`;
-  }).join("")}</table>`;
-  $("waiting").innerHTML = (a.called.length ? `<div>Called to the gate: ${a.called.map(esc).join(", ")}</div>` : "") + (a.waitingList.length ? `<div>Waiting: ${a.waitingList.map(esc).join(", ")}</div>` : "") || "Nobody is waiting.";
-  const now = Date.now();
-  $("slots").innerHTML = `<table><tr><th>Slot</th><th>Booked</th><th>Arrived</th></tr>${a.slots.filter(s => !s.past).slice(0, 16).map(s => `<tr><td>${s.label}</td><td>${s.booked} / ${s.cap}</td><td>${s.arrived}</td></tr>`).join("")}</table>`;
-  const f = a.flow, maxH = Math.max(1, ...f.byHour.map(h => Math.max(h.in, h.out)));
-  $("flowGate").innerHTML = `<table><tr><th>Gate</th><th>People in</th><th>People out</th></tr>${f.byGate.filter(g => g.kind === "entry" || g.out || !["office", "auto"].includes(g.id)).map(g => `<tr><td><span class="chip ${g.kind === "entry" ? "good" : "bad"}">${g.kind}</span> ${esc(g.name)}</td><td>${g.kind === "entry" ? g.in : "–"}</td><td>${g.kind === "exit" ? g.out : "–"}</td></tr>`).join("")}
-    <tr><th>Total</th><th>${f.totalIn}</th><th>${f.totalOut}</th></tr></table>`;
-  $("balance").innerHTML = f.balanced ? `✓ ${f.totalIn} in − ${f.totalOut} out = <b>${a.headcount}</b> people on the floor. Every movement went through a staffed gate.`
-    : `<b style="color:var(--bad)">Check: ${f.totalIn} in − ${f.totalOut} out ≠ ${a.headcount} on the floor.</b>`;
-  $("flowHour").innerHTML = `<table><tr><th>Hour</th><th>In</th><th></th><th>Out</th><th></th></tr>${f.byHour.map(h => `<tr><td>${h.hour}</td><td>${h.in}</td><td style="width:35%"><div class="meter"><i style="width:${h.in / maxH * 100}%"></i></div></td><td>${h.out}</td><td style="width:35%"><div class="meter full"><i style="width:${h.out / maxH * 100}%"></i></div></td></tr>`).join("")}</table>`;
-  $("maxStay").textContent = Math.round(CFG.maxStayMinutes / 6) / 10 + " hours";
-  $("longest").innerHTML = a.longestInside.length ? `<table><tr><th>Ticket</th><th>People</th><th>Inside for</th><th></th></tr>${a.longestInside.map(v => `<tr><td><b>${esc(v.code)}</b></td><td>${v.party}</td><td>${Math.round((now - v.inAt) / 60000)} min</td><td><button onclick="closeTicket('${v.code}')">Check out</button></td></tr>`).join("")}</table>` : `<p class="mute">Nobody inside.</p>`;
-  $("log").innerHTML = a.log.map(l => `<div class="kv"><span>${esc(l.msg)}</span><span>${hhmm(l.t)}</span></div>`).join("") || "Nothing yet.";
+$("map").onclick = e => {
+  const b = e.target.dataset.booth, g = e.target.dataset.gate;
+  if (b) select("booth", b); else if (g) select("gate", g);
+};
+$("wholeMall").onchange = () => A && ($("map").innerHTML = mapSVG());
+function select(kind, id) { sel = { kind, id }; if (tab !== "layout") setTab("layout"); $("map").innerHTML = mapSVG(); panel(); }
+
+/* ---------- side panel: controls for the selected gate or booth ---------- */
+async function panel() {
+  const P = $("panel");
+  if (!sel) { P.innerHTML = `<h2>Controls</h2><p class="mute">Click a gate or booth on the map.</p>
+    <div class="kv"><span>Entry gates</span><b>${A.gates.filter(g => g.kind === "entry" && g.open).length} / ${A.gates.filter(g => g.kind === "entry").length} open</b></div>
+    <div class="kv"><span>Exit gates</span><b>${A.gates.filter(g => g.kind === "exit" && g.open).length} / ${A.gates.filter(g => g.kind === "exit").length} open</b></div>
+    <div class="kv"><span>Booths open</span><b>${A.booths.filter(b => b.open).length} / ${A.booths.length}</b></div>`; return; }
+  if (sel.kind === "gate") {
+    const g = A.gates.find(x => x.id === sel.id), entry = g.kind === "entry";
+    P.innerHTML = `<div class="panelh"><h2 style="margin:0">${esc(g.name)}</h2><span class="chip ${g.open ? (entry ? "good" : "warn") : "bad"}">${g.open ? g.kind + " · open" : "closed"}</span></div>
+      <div class="kv" style="margin-top:8px"><span>People ${entry ? "in" : "out"} here today</span><b>${entry ? g.in : g.out}</b></div>
+      <div class="kv"><span>Movements recorded</span><b>${g.movements}</b></div>
+      <div class="kv"><span>Last</span><b>${g.last ? `${esc(g.last.code)} · ${ppl(g.last.people)} · ${hhmm(g.last.t)}` : "–"}</b></div>
+      <button class="${g.open ? "bad" : "good"} block" style="margin-top:10px" onclick="gateOpen('${g.id}',${!g.open})">${g.open ? "Close this gate" : "Open this gate"}</button>
+      <h2 style="margin-top:14px">${entry ? "Check a ticket in here" : "Check a ticket out here"}</h2>
+      <form class="row" onsubmit="gateAct(event,'${g.id}','${entry ? "checkin" : "checkout"}')"><input id="gcode" class="small" placeholder="W-0001" required><button class="${entry ? "good" : "bad"}">${entry ? "Check in" : "Check out"}</button></form>
+      ${entry ? `<h2 style="margin-top:14px">Issue a ticket here</h2><div class="row">${Array.from({ length: CFG.maxGroupSize }, (_, i) => i + 1).map(n => `<button class="${n === party ? "primary" : ""}" style="min-width:40px" onclick="party=${n};panel()">${n}</button>`).join("")}</div>
+        <button class="block" style="margin-top:8px" onclick="issue('${g.id}')">Issue ticket · ${ppl(party)}</button>` : ""}
+      <div id="gres" class="mute" style="margin-top:8px"></div>`;
+  } else {
+    const b = A.booths.find(x => x.id === sel.id), c = CFG.categories[b.category], qd = A.queues[b.id] || [];
+    P.innerHTML = `<div class="panelh"><h2 style="margin:0"><span class="sw" style="background:${c.color}"></span>${esc(c.name)} · ${b.id}</h2><span class="chip ${b.open ? "good" : "bad"}">${b.open ? "open" : "closed"}</span></div>
+      <div style="text-align:center;margin:10px 0"><div class="mute">Now serving</div><div class="big">${esc(b.nowServing || "–")}</div><div class="mute">${b.nowServing ? (b.nowStatus === "called" ? "Called · waiting for them" : "Being served") : "Nobody at the counter"}</div></div>
+      <div class="grid" style="grid-template-columns:1fr 1fr;gap:6px">
+        <button class="primary" onclick="boothAct('${b.id}','next')">Call next</button><button class="good" onclick="boothAct('${b.id}','serve')">They're here</button>
+        <button onclick="boothAct('${b.id}','done')">Done</button><button class="bad" onclick="boothAct('${b.id}','noshow')">No-show</button></div>
+      <div class="kv" style="margin-top:10px"><span>Waiting</span><b>${b.queue} · ~${b.waitMin} min</b></div>
+      <div class="kv"><span>Served today</span><b>${b.served}</b></div>
+      <div class="mute" style="margin-top:6px">${qd.length ? "Queue: " + qd.map(x => esc(x.code)).join(", ") : "Nobody waiting."}</div>
+      <button class="${b.open ? "bad" : "good"} block" style="margin-top:10px" onclick="boothAct('${b.id}','${b.open ? "close" : "open"}')">${b.open ? "Close this booth" : "Open this booth"}</button>`;
+  }
 }
-$("capForm").onsubmit = async e => { e.preventDefault(); try { await api("POST", "/api/admin/capacity", { capacity: +$("cap").value }); toast("Capacity updated"); $("cap").blur(); } catch (err) { toast(err.message, true); } };
+async function gateOpen(id, open) { try { await api("POST", `/api/admin/gates/${id}/${open ? "open" : "close"}`); toast(open ? "Gate opened" : "Gate closed"); } catch (e) { toast(e.message, true); } }
+async function gateAct(e, gate, kind) {
+  e.preventDefault(); const code = $("gcode").value.trim().toUpperCase();
+  try { const r = await api("POST", "/api/gate/" + kind, { code, gate }); toast(r.message); } catch (err) { $("gres").innerHTML = `<span class="chip bad">Stop</span> ${esc(err.message)}`; }
+}
+async function issue(gate) { try { const r = await api("POST", "/api/gate/issue", { gate, party }); toast(r.message); } catch (e) { toast(e.message, true); } }
+async function boothAct(id, a) { try { const r = await api("POST", `/api/booths/${id}/${a}`); toast(r.message); } catch (e) { toast(e.message, true); } }
+async function togglePause() {
+  const pause = !A.entryPaused;
+  if (pause && !confirm("Pause entry? No one will be checked in or called from the waiting list until you resume.")) return;
+  try { await api("POST", `/api/admin/entry/${pause ? "pause" : "resume"}`); toast(pause ? "Entry paused" : "Entry resumed"); } catch (e) { toast(e.message, true); }
+}
+
+/* ---------- entries & exits ---------- */
+async function loadRegister() {
+  const r = await api("GET", "/api/admin/tickets"), q = $("q").value.trim().toUpperCase(), f = $("filt").value;
+  const keep = t => (!q || t.code.includes(q)) && (!f || (f === "waiting" ? ["waiting", "called"].includes(t.status) : f === "expired" ? ["expired", "cancelled"].includes(t.status) : t.status === f));
+  const rows = r.tickets.filter(keep);
+  $("register").innerHTML = rows.length ? `<table><tr><th>Ticket</th><th>People</th><th>Status</th><th>Entered</th><th>Left</th><th>Booth nos.</th><th></th></tr>${rows.slice(0, 300).map(t => `<tr>
+      <td><b>${esc(t.code)}</b><div class="mute st">${t.type === "booked" ? "booked " + esc(t.slot) : t.issuedAt ? "issued at " + esc(t.issuedAt) : "walk-in"}</div></td><td>${t.party}</td>
+      <td><span class="chip ${CHIP[t.status] || ""}">${STATUS[t.status] || t.status}</span></td>
+      <td>${t.inAt ? hhmm(t.inAt) + `<div class="mute st">${esc(t.inGate)}</div>` : "–"}</td>
+      <td>${t.outAt ? hhmm(t.outAt) + `<div class="mute st">${esc(t.outGate || "")}</div>` : "–"}</td><td>${t.numbers}</td>
+      <td>${t.status === "inside" ? `<button onclick="closeTicket('${t.code}')">Check out</button>` : ""}</td></tr>`).join("")}</table>${rows.length > 300 ? `<p class="mute">Showing 300 of ${rows.length}. Search by ticket number to find others.</p>` : ""}`
+    : `<p class="mute">No tickets match.</p>`;
+}
+$("q").oninput = loadRegister; $("filt").onchange = loadRegister;
 async function closeTicket(code) { if (!confirm(`Check out ${code}? Do this only if the group has left.`)) return; try { const r = await api("POST", "/api/gate/checkout", { code, gate: "office" }); toast(r.message); } catch (e) { toast(e.message, true); } }
-async function resetAll() { if (!confirm("Clear all tickets and booth numbers?")) return; try { await api("POST", "/api/admin/reset"); toast("Reset"); } catch (e) { toast(e.message, true); } }
-staffGate(async () => { CFG = await api("GET", "/api/config"); live(refresh); });
+
+/* ---------- refresh everything ---------- */
+async function refresh() {
+  A = await api("GET", "/api/admin");
+  const now = Date.now(), t = A.totals, f = A.flow;
+  $("ev").textContent = A.name; $("clock").textContent = hhmm(A.now) + (A.demo ? " · demo day" : "");
+  $("crowd").innerHTML = meter(A) + `<div class="mute" style="margin-top:6px">${A.entryPaused ? "<b style='color:var(--bad)'>ENTRY PAUSED</b> · " : ""}${A.reserved} places kept for bookings · room for ${A.room} more</div>`;
+  if (document.activeElement !== $("cap")) $("cap").value = A.capacity;
+  $("pauseBtn").textContent = A.entryPaused ? "Resume entry" : "Pause entry"; $("pauseBtn").classList.toggle("on", A.entryPaused);
+  $("kpis").innerHTML = [[A.headcount, `people on the floor (${t.inside} tickets)`], [f.totalIn, "people entered today"], [f.totalOut, "people left today"], [A.room, "room for more people"],
+    [A.waiting, "groups waiting outside"], [t.tickets, `tickets today (${t.booked} booked / ${t.walkins} walk-in)`], [A.booths.reduce((s, b) => s + b.queue, 0), "waiting at booths"], [t.served, "served at booths"]]
+    .map(([v, l]) => `<div class="kpi"><b>${v}</b><span>${l}</span></div>`).join("");
+  $("map").innerHTML = mapSVG(); panel();
+  // entries & exits
+  const maxH = Math.max(1, ...f.byHour.map(h => Math.max(h.in, h.out))), G = Object.fromEntries(A.gates.map(g => [g.id, g]));
+  $("flowGate").innerHTML = `<table><tr><th>Gate</th><th>Status</th><th>In</th><th>Out</th></tr>${f.byGate.filter(g => G[g.id] || g.out).map(g => `<tr class="${G[g.id] ? "click" : ""}" ${G[g.id] ? `onclick="select('gate','${g.id}')"` : ""}><td><span class="chip ${g.kind === "entry" ? "good" : "warn"}">${g.kind}</span> ${esc(g.name)}</td><td>${G[g.id] ? (G[g.id].open ? "open" : "<b style='color:var(--bad)'>closed</b>") : "–"}</td><td>${g.kind === "entry" ? g.in : "–"}</td><td>${g.kind === "exit" ? g.out : "–"}</td></tr>`).join("")}
+    <tr><th>Total</th><th></th><th>${f.totalIn}</th><th>${f.totalOut}</th></tr></table>`;
+  $("balance").innerHTML = f.balanced ? `✓ ${f.totalIn} in − ${f.totalOut} out = <b>${A.headcount}</b> people on the floor. Every movement went through a staffed gate or the organiser.`
+    : `<b style="color:var(--bad)">Check: ${f.totalIn} in − ${f.totalOut} out ≠ ${A.headcount} on the floor.</b>`;
+  $("flowHour").innerHTML = `<table class="bars"><tr><th>Hour</th><th>In</th><th></th><th>Out</th><th></th></tr>${f.byHour.map(h => `<tr><td>${h.hour}</td><td>${h.in}</td><td style="width:35%"><div class="meter"><i style="width:${h.in / maxH * 100}%"></i></div></td><td>${h.out}</td><td style="width:35%"><div class="meter full"><i style="width:${h.out / maxH * 100}%"></i></div></td></tr>`).join("")}</table>`;
+  if (tab === "flow") loadRegister();
+  // booths
+  $("booths").innerHTML = `<table><tr><th>Category</th><th>Booth</th><th>Now serving</th><th>Waiting</th><th>Wait</th><th>Served</th></tr>${A.booths.map(b => {
+    const c = CFG.categories[b.category];
+    return `<tr class="click" onclick="select('booth','${b.id}')" style="opacity:${b.open ? 1 : .5}"><td><span class="sw" style="background:${c.color}"></span>${esc(c.name)}</td><td><b>${b.id}</b>${b.open ? "" : " (closed)"}</td><td>${esc(b.nowServing || "–")}</td><td>${b.queue}</td><td>${b.waitMin} min</td><td>${b.served}</td></tr>`;
+  }).join("")}</table>`;
+  // slots & waiting
+  $("waiting").innerHTML = (A.called.length ? `<div>Called to the gate: ${A.called.map(esc).join(", ")}</div>` : "") + (A.waitingList.length ? `<div>Waiting: ${A.waitingList.map(esc).join(", ")}</div>` : "") || "Nobody is waiting.";
+  $("slots").innerHTML = `<table><tr><th>Slot</th><th>Booked (people)</th><th>Arrived</th></tr>${A.slots.filter(s => !s.past).map(s => `<tr><td>${s.label}</td><td>${s.booked} / ${s.cap}</td><td>${s.arrived}</td></tr>`).join("")}</table>`;
+  $("maxStay").textContent = Math.round(CFG.maxStayMinutes / 6) / 10 + " hours";
+  $("longest").innerHTML = A.longestInside.length ? `<table><tr><th>Ticket</th><th>People</th><th>Inside for</th><th></th></tr>${A.longestInside.map(v => `<tr><td><b>${esc(v.code)}</b></td><td>${v.party}</td><td>${Math.round((now - v.inAt) / 60000)} min</td><td><button onclick="closeTicket('${v.code}')">Check out</button></td></tr>`).join("")}</table>` : `<p class="mute">Nobody inside.</p>`;
+  $("log").innerHTML = A.log.map(l => `<div class="kv"><span>${esc(l.msg)}</span><span>${hhmm(l.t)}</span></div>`).join("") || "Nothing yet.";
+}
+$("capForm").onsubmit = async e => { e.preventDefault(); try { await api("POST", "/api/admin/capacity", { capacity: +$("cap").value }); toast("Floor limit updated"); $("cap").blur(); } catch (err) { toast(err.message, true); } };
+async function resetAll() { if (!confirm("Clear all tickets, numbers and flow records?")) return; try { await api("POST", "/api/admin/reset"); toast("Reset"); } catch (e) { toast(e.message, true); } }
+staffGate(async () => { CFG = await api("GET", "/api/config"); setTab(tab); live(refresh); });
 </script>
 </body>
 </html>
