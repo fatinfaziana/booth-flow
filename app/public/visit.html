@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Get your ticket · BoothFlow</title>
+<title>Get your ticket · JAFlow</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <main class="wrap">
-  <header class="bar"><div><small>BoothFlow</small><h1 id="ev">Mall event</h1></div><span class="mute" id="clock"></span></header>
+  <header class="bar"><div><small>JAFlow</small><h1 id="ev">Mall event</h1></div><span class="mute" id="clock"></span></header>
   <div class="card" id="crowd"></div>
   <div id="view"></div>
   <p class="mute" style="text-align:center">No name or phone number needed. Your ticket lives on this phone only.</p>
@@ -106,7 +106,7 @@ function alertIfCalled() {
   if (!me) return;
   const key = (me.status === "called" ? me.code : "") + me.bookings.filter(b => b.status === "called").map(b => b.code).join();
   if (key && key !== lastAlerts && navigator.vibrate) navigator.vibrate([300, 150, 300]);
-  document.title = key ? "🔔 Your turn · BoothFlow" : "Your ticket · BoothFlow";
+  document.title = key ? "🔔 Your turn · JAFlow" : "Your ticket · JAFlow";
   lastAlerts = key;
 }
 

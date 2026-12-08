@@ -1,4 +1,4 @@
-// BoothFlow: ticket numbers, entry booking, booth queues and live headcount for a mall event.
+// JAFlow: ticket numbers, entry booking, booth queues and live headcount for a mall event.
 // No dependencies. Start with:  node app/server.js      (needs Node 18+)
 // Layout (booths, gates, mall plan) comes from app/event.json, written by tools/export-event.js.
 "use strict";
@@ -367,7 +367,7 @@ const server = http.createServer(async (req, res) => {
     if (p === "/simulator") {
       const auth = String(req.headers.authorization || ""), pass = auth.startsWith("Basic ") ? Buffer.from(auth.slice(6), "base64").toString().split(":").slice(1).join(":") : "";
       const a = Buffer.from(pass), b = Buffer.from(STAFF_PIN);
-      if (!(a.length === b.length && crypto.timingSafeEqual(a, b))) { res.writeHead(401, { "www-authenticate": 'Basic realm="BoothFlow team"', "content-type": "text/plain" }); return res.end("Team only."); }
+      if (!(a.length === b.length && crypto.timingSafeEqual(a, b))) { res.writeHead(401, { "www-authenticate": 'Basic realm="JAFlow team"', "content-type": "text/plain" }); return res.end("Team only."); }
     }
     // the public link opens the visitor page; the staff hub lives at /staff (not linked from any public page)
     const SIM = path.join(ROOT, "..", "index.html");
@@ -383,7 +383,7 @@ const server = http.createServer(async (req, res) => {
   }
 });
 server.listen(PORT, HOST, () => {
-  console.log(`BoothFlow ticket system for "${SET.eventName}"`);
+  console.log(`JAFlow ticket system for "${SET.eventName}"`);
   console.log(`  This computer:  http://localhost:${PORT}`);
   for (const u of lanUrls()) console.log(`  Phones on the same Wi-Fi:  ${u}`);
   if (S.hours.demo) console.log(`  Outside opening hours (${SET.open}–${SET.close}): running a 12-hour demo day from ${hhmm(S.hours.open)}.`);

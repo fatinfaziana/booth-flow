@@ -2,7 +2,7 @@
 # Render asks for STAFF_PIN when you create it; it is stored privately on Render, never in the code.
 services:
   - type: web
-    name: boothflow
+    name: jaflow
     runtime: node
     plan: free                      # free instances sleep when idle and forget tickets on restart; see docs/TEAM-GUIDE.md
     buildCommand: echo "no build step"

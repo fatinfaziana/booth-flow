@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>BoothFlow · mall event flow simulator</title>
+<title>JAFlow · mall event flow simulator</title>
 <style>
 :root{--bg:#f4f1ea;--panel:#fffdf8;--ink:#1f2a2e;--mute:#6b7378;--line:#d9d3c5;--gold:#b8892b;--good:#2f8f57;--bad:#b9473f;--blue:#3d7fd6}
 @media (prefers-color-scheme:dark){:root{--bg:#14181b;--panel:#1c2226;--ink:#e8e4da;--mute:#97a0a5;--line:#2e373c;--gold:#d9a94a;--good:#4cbf7a;--bad:#e0675e;--blue:#6aa3ee}}
@@ -79,8 +79,8 @@ td.act,th.act{font-weight:700;color:var(--ink)}
 <body>
 <div id="view"><canvas id="c"></canvas></div>
 <div class="top">
-  <div class="title">BoothFlow <small>MALL EVENT FLOW SIMULATOR</small></div>
-  <div class="seg" id="modes"><button data-m="trad">Traditional event</button><button data-m="flow">BoothFlow · kaizen cells</button></div>
+  <div class="title">JAFlow <small>MALL EVENT FLOW SIMULATOR</small></div>
+  <div class="seg" id="modes"><button data-m="trad">Traditional event</button><button data-m="flow">JAFlow · kaizen cells</button></div>
   <div class="seg" id="speeds"><button data-s="1">1×</button><button data-s="3">3×</button><button data-s="10">10×</button><button data-s="0">❚❚</button></div>
   <select id="demand" title="Crowd level"><option value="0.7">Quiet weekday</option><option value="1" selected>Normal day</option><option value="1.3">Weekend peak</option></select>
   <button id="restart">Restart day</button>
@@ -91,7 +91,7 @@ td.act,th.act{font-weight:700;color:var(--ink)}
 <aside id="stats" class="panel">
   <h3>Same visitors, two layouts · today</h3>
   <table>
-    <thead><tr><th></th><th data-col="trad">Traditional</th><th data-col="flow">BoothFlow</th></tr></thead>
+    <thead><tr><th></th><th data-col="trad">Traditional</th><th data-col="flow">JAFlow</th></tr></thead>
     <tbody id="rows"></tbody>
   </table>
   <div class="save" id="save">Visitors are arriving.</div>
@@ -137,7 +137,7 @@ td.act,th.act{font-weight:700;color:var(--ink)}
 <script>
 /*SIM-START*/
 const OPEN=10*60, CLOSE=22*60, WALK=14;
-const CATS=[  // booth categories typical of Malaysian mall events, in walking order along the BoothFlow route
+const CATS=[  // booth categories typical of Malaysian mall events, in walking order along the JAFlow route
   {n:"Beverages",ab:"BV",col:0x2fa3c4,css:"#2fa3c4",svc:1.5,p:.5},
   {n:"Fashion & Apparel",ab:"FA",col:0xd9708a,css:"#d9708a",svc:5,p:.45},
   {n:"Beauty & Skincare",ab:"BS",col:0xb36bd1,css:"#b36bd1",svc:5,p:.4},
@@ -170,7 +170,7 @@ function genDay(seed){
 const HALL={w:52,d:34};                       // metres; the front edge (z=+HZ) opens onto the main mall corridor
 const HX=HALL.w/2, HZ=HALL.d/2, HALL_A=HALL.w*HALL.d;
 const AISLE=3.5, BW=3, BD=2.5;                // aisle width, booth width and depth
-// BoothFlow: one-way serpentine of 4 aisles (down, up, down, up) plus a one-way shortcut aisle across the middle (left → right)
+// JAFlow: one-way serpentine of 4 aisles (down, up, down, up) plus a one-way shortcut aisle across the middle (left → right)
 const LX=[-21,-12.5,-4,4.5], ZF=HZ-3, ZB=-13, ZM=(ZF+ZB)/2;
 // booths on each aisle, split into the half before and the half after the shortcut, in walking order: [category, count]
 // (at most 6 booths per half; even counts, booths face each other in pairs)
@@ -282,7 +282,7 @@ function tradRoute(x,zf,tx,tz){
   return[P(x,zf),P(vx,zf),P(vx,tz),P(tx,tz)];
 }
 const FLOW_B=mkFlowBooths(), TRAD_B=mkTradBooths();
-// lighting zones on the BoothFlow floor: one per category cell + the lounge
+// lighting zones on the JAFlow floor: one per category cell + the lounge
 const ZONES=CATS.map((c,k)=>{let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;
   for(const b of FLOW_B)if(b.cat===k){x0=Math.min(x0,b.x-b.sx/2,b.ax-AISLE/2);x1=Math.max(x1,b.x+b.sx/2,b.ax+AISLE/2);z0=Math.min(z0,b.z-b.sz/2,b.az-AISLE/2);z1=Math.max(z1,b.z+b.sz/2,b.az+AISLE/2)}
   return{x0,x1,z0,z1,a:(x1-x0)*(z1-z0)}}).concat([{...LZ,a:(LZ.x1-LZ.x0)*(LZ.z1-LZ.z0),lounge:true}]);
@@ -445,7 +445,7 @@ function renderStats(){
   if(a.done<5)$("save").innerHTML="Visitors are arriving. Switch between the two layouts at any time. Both run at once.";
   else{
     const ta=a.vStand/a.done,tb=b.vStand/(b.done||1),cut=ta>0?Math.round((1-tb/ta)*100):0,kwh=a.kwh-b.kwh;
-    $("save").innerHTML=`BoothFlow cuts standing time by <b>${cut}%</b>, avoids <b>${a.conf-b.conf}</b> cross-traffic conflicts, keeps <b>${a.skips-b.skips}</b> more booth visits, fits a <b>${LOUNGE_A} m²</b> food court and stage, and saves <b>${kwh.toFixed(0)} kWh (RM ${(kwh*TARIFF).toFixed(2)})</b> so far today.`;
+    $("save").innerHTML=`JAFlow cuts standing time by <b>${cut}%</b>, avoids <b>${a.conf-b.conf}</b> cross-traffic conflicts, keeps <b>${a.skips-b.skips}</b> more booth visits, fits a <b>${LOUNGE_A} m²</b> food court and stage, and saves <b>${kwh.toFixed(0)} kWh (RM ${(kwh*TARIFF).toFixed(2)})</b> so far today.`;
   }
   const f=sims.flow;
   $("kz").innerHTML=`<h4>Kaizen board · category cells</h4>
@@ -472,11 +472,11 @@ function renderPhone(){
   const pickUI=`<div class="ph-sub" style="margin-top:8px">What do you want to shop for?</div><div class="picks">${picks}</div>`;
   if(!a){
     h=(mode==="flow"
-      ?`<div class="ph-h">BoothFlow</div><div class="ph-sub">Shop the event without standing in lines.</div><ol class="how"><li><b>Scan</b> the QR code at the entry</li><li><b>Pick</b> what you want to shop for</li><li>The app <b>books</b> the least busy booth in each category, timed to your walk</li><li><b>Follow the arrows</b> one way; browse until your slot</li></ol>`
+      ?`<div class="ph-h">JAFlow</div><div class="ph-sub">Shop the event without standing in lines.</div><ol class="how"><li><b>Scan</b> the QR code at the entry</li><li><b>Pick</b> what you want to shop for</li><li>The app <b>books</b> the least busy booth in each category, timed to your walk</li><li><b>Follow the arrows</b> one way; browse until your slot</li></ol>`
       :`<div class="ph-h">Traditional event</div><div class="ph-sub">No app. Booths are mixed across the hall, aisles are two-way, and you line up at whichever booth you find.</div>`)
       +pickUI+`<button class="cta" id="join">Join the event as a visitor</button>`;
   }else if(a.gone){
-    const other=o&&o.gone?`<div class="kv"><span>${mode==="flow"?"Traditional layout":"With BoothFlow"}</span><b>${o.stand.toFixed(0)} min standing</b></div>`:"";
+    const other=o&&o.gone?`<div class="kv"><span>${mode==="flow"?"Traditional layout":"With JAFlow"}</span><b>${o.stand.toFixed(0)} min standing</b></div>`:"";
     a.endT=a.endT||s.t;
     h=`<span class="chip green">Visit complete</span><div class="ph-h" style="margin-top:6px">Thanks for visiting!</div>${tripList(a,s)}
       <div class="kv"><span>Time standing in lines</span><b>${a.stand.toFixed(0)} min</b></div>
@@ -507,7 +507,7 @@ function renderPhone(){
 function showSummary(){
   const a=sims.trad.st,b=sims.flow.st,kwh=a.kwh-b.kwh,n1=a.done||1,n2=b.done||1;
   $("sumBody").innerHTML=`<h2>Mall closed: the day in numbers</h2><div class="ph-sub">${$("demand").selectedOptions[0].text}, ${day.length} visitors, ${TRAD_B.length} booths</div>
-  <table style="margin-top:10px"><thead><tr><th></th><th>Traditional</th><th>BoothFlow</th></tr></thead><tbody>
+  <table style="margin-top:10px"><thead><tr><th></th><th>Traditional</th><th>JAFlow</th></tr></thead><tbody>
   <tr><td>Avg. standing in lines</td><td>${(a.vStand/n1).toFixed(1)} min</td><td class="win">${(b.vStand/n2).toFixed(1)} min</td></tr>
   <tr><td>Longest line at one booth</td><td>${a.peakLine}</td><td class="win">${b.peakLine}</td></tr>
   <tr><td>Cross-traffic conflicts</td><td>${a.conf}</td><td class="win">${b.conf}</td></tr>
@@ -597,7 +597,7 @@ box(5.6,.4,.5,mat(0xb8892b),0,3.4,HZ,tradG);label("Door · in + out",0,4.6,HZ,.7
 for(let i=-1;i<=1;i++)for(let j=0;j<2;j++)box(1,.15,1,lampM(),i*16,11,-8+j*14,tradG);
 label("Categories mixed · two-way aisles",0,7,-HZ,.8,"#8a5a12",tradG);
 
-// BoothFlow: loop aisle with arrows, cell tints, gates, lounge
+// JAFlow: loop aisle with arrows, cell tints, gates, lounge
 const aisleM=mat(dark?0x3a4247:0xf6f2e8);
 const crossM=mat(0x3aa860,{emissive:0x3aa860,emissiveIntensity:.15,transparent:true,opacity:.3});
 for(const e of EDGES){if(!["leg","turn","cross"].includes(e.type))continue;const A=NODES[e.a],B=NODES[e.b],h=Math.abs(e.d.x)>.5;

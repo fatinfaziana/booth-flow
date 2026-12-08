@@ -1,5 +1,5 @@
 {
-  "name": "boothflow",
+  "name": "jaflow",
   "private": true,
   "description": "Ticket numbers, entry booking and live headcount for mall events",
   "engines": { "node": ">=18" },

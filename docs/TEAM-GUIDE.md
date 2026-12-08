@@ -1,12 +1,16 @@
-# BoothFlow · team guide (private)
+# JAFlow · team guide (private)
 
 For the team only. The public README shows just the visitor link.
+
+**Team JAFlow:** Jin Chun, Aqil and Fatin. The name is our initials (J, A, F) + flow.
+
+**Team access:** all three of us manage visitor flow and space with the same staff PIN. It's set once on Render (the `STAFF_PIN` setting) and shared only in our private team chat, never in this repo. With it, each of us can use the gate, booth and organiser pages and the 3D simulator on any phone or laptop. To see or change the setup on GitHub or Render, the repo owner invites the others: GitHub repo → Settings → Collaborators, and Render workspace → Settings → Members.
 
 
 A 3D simulator of a mall event: **40 vendor booths in 8 categories** in a 52 × 34 m atrium. The front opens onto the main mall corridor, the side corridor has an escalator and lift lobby, and the back leads to the car park lifts and toilets. It runs one day of visitors through two layouts at the same time, with the same hall, booths, visitors, shopping lists and service times:
 
 - **Traditional event:** 4 rows of booths with categories mixed, two-way aisles, one shared door for in and out, physical lines in the aisles, and the whole hall lit and cooled all day.
-- **BoothFlow · kaizen cells:** category cells along a one-way serpentine with a shortcut aisle, 3 entries and 3 exits, booked time slots instead of lines, a food court and pop-up stage on the freed side of the hall, and zone lighting per cell.
+- **JAFlow · kaizen cells:** category cells along a one-way serpentine with a shortcut aisle, 3 entries and 3 exits, booked time slots instead of lines, a food court and pop-up stage on the freed side of the hall, and zone lighting per cell.
 
 The info panels sit in side columns (phone and legend on the left, live comparison on the right), and the rules and summary open as side drawers, so the 3D floor stays fully visible.
 
@@ -42,7 +46,7 @@ The info panels sit in side columns (phone and legend on the left, live comparis
 
 ## Typical result (normal day, ~1,050 visitors, headless run)
 
-| | Traditional | BoothFlow |
+| | Traditional | JAFlow |
 |---|---|---|
 | Standing in lines per visitor | 3.3 min | 1.4 min |
 | Cross-traffic conflicts | ~5,500 | ~180 |
@@ -102,7 +106,7 @@ GitHub stores the code; Render runs the server and gives the public link. The re
 1. Sign in at render.com (or create an account) and connect your GitHub account, allowing access to this private repo.
 2. **New + → Blueprint**, choose this repo, and confirm.
 3. When Render asks for **STAFF_PIN**, type a new PIN that only the team knows (not `2468`). It's stored privately on Render.
-4. When it's live, Render shows the address, e.g. `https://boothflow.onrender.com`. That address is the **public visitor link**. The staff hub is the same address plus `/staff`.
+4. When it's live, Render shows the address, e.g. `https://jaflow.onrender.com`. That address is the **public visitor link**. The staff hub is the same address plus `/staff`.
 
 Things to know:
 - Time zone is set to `Asia/Kuala_Lumpur`, so opening hours and slots are in Malaysian time.
@@ -130,7 +134,7 @@ Then go to http://127.0.0.1:8130 (or use `/simulator` on the app server). It loa
 ## Demo script
 
 1. Show **Traditional event** at 3× around 13:00: lines in two-way aisles, people crossing, categories scattered.
-2. Switch to **BoothFlow**: arrows, colour-coded cells, the food court and stage, and no lines.
+2. Switch to **JAFlow**: arrows, colour-coded cells, the food court and stage, and no lines.
 3. On the phone, pick categories, then **Join the event as a visitor** to follow one person's booked route. Switch layouts to compare.
 4. Press **Kaizen rules** to explain the design, then use 10× to reach the end-of-day summary.
 
