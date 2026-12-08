@@ -51,7 +51,10 @@ function staffSignIn(dest) {
     <div class="row" style="justify-content:space-between"><h2 id="siTitle" style="margin:0">Team sign-in</h2><a href="#" id="siClose" class="mute" aria-label="Close">Close</a></div>
     <p class="mute">Enter the staff PIN. Visitors don't need this — your ticket works without it.</p>
     <form id="siForm" class="grid">
-      <input id="siPin" type="password" inputmode="numeric" autocomplete="off" placeholder="Staff PIN" required>
+      <div class="pinwrap">
+        <input id="siPin" type="password" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Staff PIN" required>
+        <button type="button" id="siShow" class="showpin" aria-label="Show PIN">Show</button>
+      </div>
       <label class="mute"><input type="checkbox" id="siRemember" checked> Remember on this device</label>
       <button class="primary block">Sign in</button>
     </form>
@@ -61,10 +64,15 @@ function staffSignIn(dest) {
   back.onclick = e => { if (e.target === back) close(); };
   $("siClose").onclick = e => { e.preventDefault(); close(); };
   document.addEventListener("keydown", function esc(e) { if (e.key === "Escape") { close(); document.removeEventListener("keydown", esc); } });
+  // phones hide what's typed in a password box; let the team check it before signing in
+  $("siShow").onclick = () => {
+    const f = $("siPin"), show = f.type === "password";
+    f.type = show ? "text" : "password"; $("siShow").textContent = show ? "Hide" : "Show";
+  };
   $("siPin").focus();
   $("siForm").onsubmit = async e => {
     e.preventDefault();
-    const pin = $("siPin").value;
+    const pin = $("siPin").value.trim();
     sessionStorage.setItem("bf_pin", pin);
     try {
       await api("POST", "/api/staff/login");
@@ -95,13 +103,23 @@ async function staffGate(start) {
   const box = document.createElement("div");
   box.className = "card login";
   box.innerHTML = `<h2>Staff sign-in</h2><p class="mute">Enter the staff PIN for this event.</p>
-    <form id="pinForm" class="grid"><input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN" required>
-    <label class="mute"><input type="checkbox" id="remember" checked> Remember on this device (gate phones: lets QR scans open straight away)</label>
-    <button class="primary">Continue</button></form>`;
+    <form id="pinForm" class="grid">
+      <div class="pinwrap">
+        <input id="pin" type="password" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="PIN" required>
+        <button type="button" id="pinShow" class="showpin" aria-label="Show PIN">Show</button>
+      </div>
+      <label class="mute"><input type="checkbox" id="remember" checked> Remember on this device (gate phones: lets QR scans open straight away)</label>
+      <button class="primary">Continue</button></form>`;
   const main = document.querySelector("main"); main.style.display = "none"; document.body.appendChild(box);
+  $("pinShow").onclick = () => {
+    const f = $("pin"), show = f.type === "password";
+    f.type = show ? "text" : "password"; $("pinShow").textContent = show ? "Hide" : "Show";
+  };
   $("pinForm").onsubmit = async e => {
-    e.preventDefault(); sessionStorage.setItem("bf_pin", $("pin").value);
-    if (await tryPin()) { if ($("remember").checked) localStorage.setItem("bf_pin", $("pin").value); box.remove(); main.style.display = ""; start(); }
-    else { sessionStorage.removeItem("bf_pin"); toast("Wrong PIN", true); }
+    e.preventDefault();
+    const pin = $("pin").value.trim();
+    sessionStorage.setItem("bf_pin", pin);
+    if (await tryPin()) { if ($("remember").checked) localStorage.setItem("bf_pin", pin); box.remove(); main.style.display = ""; start(); }
+    else { sessionStorage.removeItem("bf_pin"); localStorage.removeItem("bf_pin"); toast("Wrong PIN", true); }
   };
 }

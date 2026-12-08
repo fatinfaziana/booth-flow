@@ -54,3 +54,8 @@ th{color:var(--mute);font-weight:600;font-size:12px;border-top:0}
 /* the one discreet staff entry point; quiet enough that visitors ignore it */
 .stafflink{color:var(--mute);font-size:12px;text-decoration:none;border-bottom:1px dotted var(--mute);padding-bottom:1px}
 .stafflink:hover{color:var(--ink);border-bottom-color:var(--ink)}
+/* PIN box with a Show/Hide toggle, so the team can check what a phone keyboard typed */
+.pinwrap{position:relative;display:flex}
+.pinwrap input{flex:1;padding-right:64px}
+.showpin{position:absolute;right:4px;top:50%;transform:translateY(-50%);padding:6px 10px;font-size:12px;border:0;background:transparent;color:var(--mute)}
+.showpin:hover{color:var(--ink);border:0}
