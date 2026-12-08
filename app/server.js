@@ -393,6 +393,8 @@ const server = http.createServer(async (req, res) => {
         pinMatches: STAFF_PIN ? String(h || "") === STAFF_PIN : null,
         basicAuth: basic ? "arrived" : "missing",
         staffPinSet: !!STAFF_PIN, staffPinLength: STAFF_PIN ? STAFF_PIN.length : 0,
+        rawEnv: process.env.STAFF_PIN === undefined ? "undefined" : `defined, ${process.env.STAFF_PIN.length} chars`,
+        pinFromEnv: PIN_FROM_ENV, hosted: HOSTED,
         headerNames: Object.keys(req.headers).sort(),
         commit: process.env.RENDER_GIT_COMMIT ? process.env.RENDER_GIT_COMMIT.slice(0, 7) : "unknown",
         uptimeSec: Math.round(process.uptime()),
