@@ -384,6 +384,20 @@ const server = http.createServer(async (req, res) => {
     // a ticket's QR code holds /t/<code>: scanning it with any phone camera opens the gate page with that ticket
     const scan = p.match(/^\/t\/([A-Za-z]-\d{1,6})$/);
     if (scan) { res.writeHead(302, { location: "/gate.html?t=" + encodeURIComponent(scan[1].toUpperCase()) }); return res.end(); }
+    // temporary diagnostic: reports whether the staff PIN header survives the proxy in front of us.
+    // It never echoes the PIN, only whether it arrived, how long it was, and the header names seen.
+    if (p === "/api/diag") {
+      const h = req.headers["x-staff-pin"], basic = String(req.headers.authorization || "").startsWith("Basic ");
+      return send(res, 200, {
+        pinHeader: h === undefined ? "missing" : `arrived (${String(h).length} chars)`,
+        pinMatches: STAFF_PIN ? String(h || "") === STAFF_PIN : null,
+        basicAuth: basic ? "arrived" : "missing",
+        staffPinSet: !!STAFF_PIN, staffPinLength: STAFF_PIN ? STAFF_PIN.length : 0,
+        headerNames: Object.keys(req.headers).sort(),
+        commit: process.env.RENDER_GIT_COMMIT ? process.env.RENDER_GIT_COMMIT.slice(0, 7) : "unknown",
+        uptimeSec: Math.round(process.uptime()),
+      });
+    }
     if (p === "/api/staff/login" && req.method === "POST") {
       if (!staffOk(req)) return send(res, 401, { error: "Staff PIN needed." });
       const secure = String(req.headers["x-forwarded-proto"] || "").includes("https") ? "; Secure" : "";
