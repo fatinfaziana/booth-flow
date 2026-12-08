@@ -11,8 +11,10 @@ const SET = EVENT.settings;
 const PORT = +(process.env.PORT || SET.port || 8140);
 const HOST = process.env.HOST || "0.0.0.0";          // 0.0.0.0 so phones on the same Wi-Fi can reach it
 // the staff PIN comes from the host's private STAFF_PIN setting; the value in event.json is only a fallback for local demos
-const STAFF_PIN = String(process.env.STAFF_PIN || SET.staffPin);
+// on a public host (Render sets RENDER=true) there is no fallback: without STAFF_PIN every staff tool stays locked
+const HOSTED = !!process.env.RENDER || !!process.env.REQUIRE_STAFF_PIN;
 const PIN_FROM_ENV = !!process.env.STAFF_PIN;
+const STAFF_PIN = PIN_FROM_ENV ? String(process.env.STAFF_PIN) : HOSTED ? null : String(SET.staffPin);
 const MIN = 60000;
 const BOOTH = Object.fromEntries(EVENT.booths.map(b => [b.id, b]));
 // gates where staff check groups in and out; "office" = organiser correction, "auto" = stay limit reached
@@ -307,6 +309,7 @@ setInterval(() => { for (const res of clients) res.write(": ping\n\n"); }, 25000
 
 /* ---------------- HTTP ---------------- */
 function staffOk(req) {
+  if (!STAFF_PIN) return false;                       // hosted without a PIN: locked
   const given = Buffer.from(String(req.headers["x-staff-pin"] || "")), want = Buffer.from(STAFF_PIN);
   return given.length === want.length && crypto.timingSafeEqual(given, want);
 }
@@ -366,8 +369,8 @@ const server = http.createServer(async (req, res) => {
     // the 3D simulator is for the team only: browser sign-in with any user name and the staff PIN as password
     if (p === "/simulator") {
       const auth = String(req.headers.authorization || ""), pass = auth.startsWith("Basic ") ? Buffer.from(auth.slice(6), "base64").toString().split(":").slice(1).join(":") : "";
-      const a = Buffer.from(pass), b = Buffer.from(STAFF_PIN);
-      if (!(a.length === b.length && crypto.timingSafeEqual(a, b))) { res.writeHead(401, { "www-authenticate": 'Basic realm="JAFlow team"', "content-type": "text/plain" }); return res.end("Team only."); }
+      const a = Buffer.from(pass), b = Buffer.from(STAFF_PIN || "");
+      if (!STAFF_PIN || !(a.length === b.length && crypto.timingSafeEqual(a, b))) { res.writeHead(401, { "www-authenticate": 'Basic realm="JAFlow team"', "content-type": "text/plain" }); return res.end("Team only."); }
     }
     // the public link opens the visitor page; the staff hub lives at /staff (not linked from any public page)
     const SIM = path.join(ROOT, "..", "index.html");
@@ -388,5 +391,5 @@ server.listen(PORT, HOST, () => {
   for (const u of lanUrls()) console.log(`  Phones on the same Wi-Fi:  ${u}`);
   if (S.hours.demo) console.log(`  Outside opening hours (${SET.open}–${SET.close}): running a 12-hour demo day from ${hhmm(S.hours.open)}.`);
   console.log(`  Visitors open /   ·   staff hub: /staff`);
-  console.log(PIN_FROM_ENV ? "  Staff PIN: set by the STAFF_PIN setting." : `  Staff PIN: ${STAFF_PIN} (local demo fallback). On a public host, set a private STAFF_PIN.`);
+  console.log(PIN_FROM_ENV ? "  Staff PIN: set by the STAFF_PIN setting." : HOSTED ? "  WARNING: no STAFF_PIN setting. Staff tools are LOCKED until you add STAFF_PIN in the host's environment settings." : `  Staff PIN: ${STAFF_PIN} (local demo fallback). On a public host, set a private STAFF_PIN.`);
 });
