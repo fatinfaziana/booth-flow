@@ -10,11 +10,14 @@ const EVENT = JSON.parse(fs.readFileSync(path.join(ROOT, "event.json"), "utf8"))
 const SET = EVENT.settings;
 const PORT = +(process.env.PORT || SET.port || 8140);
 const HOST = process.env.HOST || "0.0.0.0";          // 0.0.0.0 so phones on the same Wi-Fi can reach it
-// the staff PIN comes from the host's private STAFF_PIN setting; the value in event.json is only a fallback for local demos
-// on a public host (Render sets RENDER=true) there is no fallback: without STAFF_PIN every staff tool stays locked
+// The organiser PIN: a STAFF_PIN host setting wins if present; otherwise "staffPin" in app/event.json (private repo).
+// PINs are compared ignoring case and surrounding spaces. The old demo PIN 2468 is never accepted on a public host
+// (Render sets RENDER=true): if that's all there is, every staff tool stays locked.
+const normPin = v => String(v ?? "").trim().toUpperCase();
 const HOSTED = !!process.env.RENDER || !!process.env.REQUIRE_STAFF_PIN;
-const PIN_FROM_ENV = !!process.env.STAFF_PIN;
-const STAFF_PIN = PIN_FROM_ENV ? String(process.env.STAFF_PIN) : HOSTED ? null : String(SET.staffPin);
+const PIN_FROM_ENV = !!normPin(process.env.STAFF_PIN);
+const REPO_PIN = normPin(SET.staffPin);
+const STAFF_PIN = PIN_FROM_ENV ? normPin(process.env.STAFF_PIN) : HOSTED && (!REPO_PIN || REPO_PIN === "2468") ? null : REPO_PIN || null;
 const MIN = 60000;
 const BOOTH = Object.fromEntries(EVENT.booths.map(b => [b.id, b]));
 // gates where staff check groups in and out; "office" = organiser correction, "auto" = stay limit reached
@@ -332,12 +335,29 @@ function sessionOk(req) {
   const a = Buffer.from(cookie(req, "jf_staff")), b = Buffer.from(sessionToken());
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
-function staffOk(req) {
-  if (!STAFF_PIN) return false;                       // hosted without a PIN: locked
-  const given = Buffer.from(String(req.headers["x-staff-pin"] || "")), want = Buffer.from(STAFF_PIN);
-  return given.length === want.length && crypto.timingSafeEqual(given, want);
+// slow down guessing: 8 wrong PINs from one address within 15 minutes locks that address out for 15 minutes
+const FAILS = new Map(), MAX_FAILS = 8, LOCK_MS = 15 * MIN;
+const clientIp = req => String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || req.socket.remoteAddress || "?";
+function lockedOut(req) { const f = FAILS.get(clientIp(req)); return f && f.until > Date.now() ? Math.ceil((f.until - Date.now()) / MIN) : 0; }
+function noteFail(req) {
+  const ip = clientIp(req), now = Date.now(), f = FAILS.get(ip);
+  const n = f && now - f.first < LOCK_MS ? f.n + 1 : 1;
+  FAILS.set(ip, { n, first: n === 1 ? now : f.first, until: n >= MAX_FAILS ? now + LOCK_MS : 0 });
+  if (FAILS.size > 5000) FAILS.clear();
 }
-const staff = fn => (req, body, m) => { if (!staffOk(req)) fail(401, "Staff PIN needed."); return fn(req, body, m); };
+function pinMatches(given) {
+  if (!STAFF_PIN) return false;                       // hosted without a PIN: locked
+  const a = Buffer.from(normPin(given)), b = Buffer.from(STAFF_PIN);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+function staffOk(req) {
+  if (lockedOut(req)) return false;
+  if (pinMatches(req.headers["x-staff-pin"])) { FAILS.delete(clientIp(req)); return true; }
+  if (req.headers["x-staff-pin"] !== undefined) noteFail(req);
+  return false;
+}
+const tooMany = req => { const m = lockedOut(req); return m ? `Too many wrong PINs from this device. Try again in ${m} min.` : null; };
+const staff = fn => (req, body, m) => { if (!staffOk(req)) fail(tooMany(req) ? 429 : 401, tooMany(req) || "Staff PIN needed."); return fn(req, body, m); };
 const ROUTES = [
   ["GET", "/api/config", () => config()],
   ["GET", "/api/status", () => status()],
@@ -384,21 +404,8 @@ const server = http.createServer(async (req, res) => {
     // a ticket's QR code holds /t/<code>: scanning it with any phone camera opens the gate page with that ticket
     const scan = p.match(/^\/t\/([A-Za-z]-\d{1,6})$/);
     if (scan) { res.writeHead(302, { location: "/gate.html?t=" + encodeURIComponent(scan[1].toUpperCase()) }); return res.end(); }
-    // temporary diagnostic: reports whether the staff PIN header survives the proxy in front of us.
-    // It never echoes the PIN, only whether it arrived, how long it was, and the header names seen.
-    // Only exposed when STAFF_PIN is missing, i.e. when the staff tools are locked and someone needs to debug why.
-    if (p === "/api/diag" && !STAFF_PIN) {
-      const h = req.headers["x-staff-pin"];
-      return send(res, 200, {
-        pinHeader: h === undefined ? "missing" : `arrived (${String(h).length} chars)`,
-        rawEnv: process.env.STAFF_PIN === undefined ? "undefined" : `defined, ${process.env.STAFF_PIN.length} chars`,
-        hosted: HOSTED,
-        commit: process.env.RENDER_GIT_COMMIT ? process.env.RENDER_GIT_COMMIT.slice(0, 7) : "unknown",
-        hint: "STAFF_PIN is not set on this service. Add it in Render → this service → Environment, then redeploy.",
-      });
-    }
     if (p === "/api/staff/login" && req.method === "POST") {
-      if (!staffOk(req)) return send(res, 401, { error: "Staff PIN needed." });
+      if (!staffOk(req)) return tooMany(req) ? send(res, 429, { error: tooMany(req) }) : send(res, 401, { error: STAFF_PIN ? "Wrong PIN." : "Staff tools are locked: no organiser PIN is set on this server." });
       const secure = String(req.headers["x-forwarded-proto"] || "").includes("https") ? "; Secure" : "";
       res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store", "set-cookie": `jf_staff=${sessionToken()}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200${secure}` });
       return res.end(JSON.stringify({ ok: true }));
@@ -418,12 +425,13 @@ const server = http.createServer(async (req, res) => {
     // the 3D simulator is for the team only: browser sign-in with any user name and the staff PIN as password
     if (p === "/simulator") {
       const auth = String(req.headers.authorization || ""), pass = auth.startsWith("Basic ") ? Buffer.from(auth.slice(6), "base64").toString().split(":").slice(1).join(":") : "";
-      const a = Buffer.from(pass), b = Buffer.from(STAFF_PIN || "");
-      if (!sessionOk(req) && (!STAFF_PIN || !(a.length === b.length && crypto.timingSafeEqual(a, b)))) { res.writeHead(401, { "www-authenticate": 'Basic realm="JAFlow team"', "content-type": "text/plain" }); return res.end("Team only."); }
+      const okPass = !lockedOut(req) && pinMatches(pass);
+      if (pass && !okPass && !lockedOut(req)) noteFail(req);
+      if (!sessionOk(req) && !okPass) { res.writeHead(401, { "www-authenticate": 'Basic realm="JAFlow team"', "content-type": "text/plain" }); return res.end("Team only."); }
     }
     // the public link opens the visitor page; the staff hub lives at /staff (not linked from any public page)
     const SIM = path.join(ROOT, "..", "index.html");
-    let file = p === "/" ? path.join(PUB, "visit.html") : p === "/staff" ? path.join(PUB, "staff.html") : p === "/simulator" ? SIM : path.join(PUB, path.normalize(p).replace(/^([/\\])+/, ""));
+    let file = p === "/" ? path.join(PUB, "visit.html") : p === "/staff" ? path.join(PUB, "staff.html") : p === "/organiser" || p === "/organizer" ? path.join(PUB, "dashboard.html") : p === "/simulator" ? SIM : path.join(PUB, path.normalize(p).replace(/^([/\\])+/, ""));
     if (!file.startsWith(PUB) && file !== SIM) return send(res, 403, { error: "Forbidden." });
     fs.readFile(file, (err, buf) => {
       if (err) { res.writeHead(404, { "content-type": "text/plain" }); return res.end("Not found"); }
@@ -439,12 +447,8 @@ server.listen(PORT, HOST, () => {
   console.log(`  This computer:  http://localhost:${PORT}`);
   for (const u of lanUrls()) console.log(`  Phones on the same Wi-Fi:  ${u}`);
   if (S.hours.demo) console.log(`  Outside opening hours (${SET.open}–${SET.close}): running a 12-hour demo day from ${hhmm(S.hours.open)}.`);
-  console.log(`  Visitors open /   ·   staff hub: /staff`);
-  console.log(PIN_FROM_ENV ? "  Staff PIN: set by the STAFF_PIN setting." : HOSTED ? "  WARNING: no STAFF_PIN setting. Staff tools are LOCKED until you add STAFF_PIN in the host's environment settings." : `  Staff PIN: ${STAFF_PIN} (local demo fallback). On a public host, set a private STAFF_PIN.`);
-  // boot diagnostic: proves whether the host handed STAFF_PIN to this process, without printing the PIN
-  const raw = process.env.STAFF_PIN;
-  console.log(raw === undefined
-    ? "  [check] STAFF_PIN: not present in the environment"
-    : `  [check] STAFF_PIN: present, ${raw.length} characters${raw !== raw.trim() ? " (WARNING: leading/trailing whitespace)" : ""}, ${HOSTED ? "hosted" : "local"} mode`);
-  console.log(`  [check] build: ${process.env.RENDER_GIT_COMMIT ? process.env.RENDER_GIT_COMMIT.slice(0, 7) : "unknown"} · booted ${new Date().toISOString()}`);
+  console.log(`  Organiser dashboard: /organiser   ·   staff hub: /staff`);
+  console.log(!STAFF_PIN ? "  WARNING: no organiser PIN. Staff tools are LOCKED (set staffPin in app/event.json or a STAFF_PIN setting)."
+    : PIN_FROM_ENV ? "  Organiser PIN: from the STAFF_PIN setting." : HOSTED ? `  Organiser PIN: from app/event.json (${STAFF_PIN.length} characters).` : `  Organiser PIN: ${STAFF_PIN} (from app/event.json).`);
+  console.log(`  build: ${process.env.RENDER_GIT_COMMIT ? process.env.RENDER_GIT_COMMIT.slice(0, 7) : "local"} · booted ${new Date().toISOString()}`);
 });

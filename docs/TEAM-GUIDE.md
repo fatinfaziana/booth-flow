@@ -4,7 +4,7 @@ For the team only. The public README shows just the visitor link.
 
 **Team JAFlow:** Jin Chun, Aqil and Fatin. The name is our initials (J, A, F) + flow.
 
-**Team access:** all three of us manage visitor flow and space with the same staff PIN. It's set once on Render (the `STAFF_PIN` setting) and shared only in our private team chat, never in this repo. With it, each of us can use the gate, booth and organiser pages and the 3D simulator on any phone or laptop. To see or change the setup on GitHub or Render, the repo owner invites the others: GitHub repo → Settings → Collaborators, and Render workspace → Settings → Members.
+**Team access:** all three of us manage visitor flow and space with the same organiser PIN, set in `app/event.json` (`staffPin`) in this private repo. To change it, edit that value and push; Render redeploys by itself. (A `STAFF_PIN` setting on Render, if ever added, overrides the file.) Share the PIN only in our private team chat. Organisers sign in at **https://jaflow.onrender.com/organiser**, or tap **Staff** / **Event team sign-in** on the visitor page. Eight wrong PINs from one device lock that device out for 15 minutes. To see or change the setup on GitHub or Render, the repo owner invites the others: GitHub repo → Settings → Collaborators, and Render workspace → Settings → Members.
 
 
 A 3D simulator of a mall event: **40 vendor booths in 8 categories** in a 52 × 34 m atrium. The front opens onto the main mall corridor, the side corridor has an escalator and lift lobby, and the back leads to the car park lifts and toilets. It runs one day of visitors through two layouts at the same time, with the same hall, booths, visitors, shopping lists and service times:

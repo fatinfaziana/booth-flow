@@ -12,7 +12,7 @@
     "maxActiveBookings": 2,
     "maxGroupSize": 6,
     "maxStayMinutes": 180,
-    "staffPin": "2468",
+    "staffPin": "NXT08",
     "port": 8140
   },
   "hall": {
@@ -394,42 +394,42 @@
   "gates": [
     {
       "id": "E1",
-      "name": "Entry 1 · main corridor",
+      "name": "Entry 1 \u00b7 main corridor",
       "kind": "entry",
       "x": -21,
       "z": 17
     },
     {
       "id": "E2",
-      "name": "Entry 2 · escalator side",
+      "name": "Entry 2 \u00b7 escalator side",
       "kind": "entry",
       "x": -26,
       "z": -13
     },
     {
       "id": "E3",
-      "name": "Entry 3 · food court",
+      "name": "Entry 3 \u00b7 food court",
       "kind": "entry",
       "x": 23.5,
       "z": 17
     },
     {
       "id": "X1",
-      "name": "Exit 1 · main corridor",
+      "name": "Exit 1 \u00b7 main corridor",
       "kind": "exit",
       "x": 16,
       "z": 17
     },
     {
       "id": "X2",
-      "name": "Exit 2 · car park lifts & toilets",
+      "name": "Exit 2 \u00b7 car park lifts & toilets",
       "kind": "exit",
       "x": 0,
       "z": -17
     },
     {
       "id": "X3",
-      "name": "Exit 3 · main corridor",
+      "name": "Exit 3 \u00b7 main corridor",
       "kind": "exit",
       "x": -8.25,
       "z": 17
@@ -542,7 +542,7 @@
     ],
     "rooms": [
       {
-        "n": "Toilets · surau",
+        "n": "Toilets \u00b7 surau",
         "x0": -10,
         "x1": 8,
         "z0": -31,

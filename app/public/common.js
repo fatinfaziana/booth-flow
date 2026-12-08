@@ -97,7 +97,8 @@ function meter(st) {
 
 // Staff pages: ask for the PIN once per browser tab, then call start()
 async function staffGate(start) {
-  const tryPin = async () => { try { await api("POST", "/api/staff/login"); return true; } catch { return false; } };
+  let pinErr = "Wrong PIN";
+  const tryPin = async () => { try { await api("POST", "/api/staff/login"); return true; } catch (e) { pinErr = e.message || "Wrong PIN"; return false; } };
   if ((sessionStorage.getItem("bf_pin") || localStorage.getItem("bf_pin")) && await tryPin()) return start();
   sessionStorage.removeItem("bf_pin"); localStorage.removeItem("bf_pin");
   const box = document.createElement("div");
@@ -120,6 +121,6 @@ async function staffGate(start) {
     const pin = $("pin").value.trim();
     sessionStorage.setItem("bf_pin", pin);
     if (await tryPin()) { if ($("remember").checked) localStorage.setItem("bf_pin", pin); box.remove(); main.style.display = ""; start(); }
-    else { sessionStorage.removeItem("bf_pin"); localStorage.removeItem("bf_pin"); toast("Wrong PIN", true); }
+    else { sessionStorage.removeItem("bf_pin"); localStorage.removeItem("bf_pin"); toast(pinErr, true); }
   };
 }

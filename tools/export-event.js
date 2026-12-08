@@ -35,7 +35,7 @@ const settings = Object.assign({
   maxActiveBookings: 2,      // booth numbers one visitor can hold at once
   maxGroupSize: 6,           // people on one ticket (a family or group enters together)
   maxStayMinutes: 180,       // tickets still inside after this long are checked out automatically
-  staffPin: "2468",          // demo PIN for the gate, booth and organiser pages
+  staffPin: "2468",          // organiser PIN (set your own in app/event.json; 2468 is refused online)
   port: 8140,
 }, old.settings || {});
 fs.writeFileSync(out, JSON.stringify({ settings, ...layout }, null, 2));
