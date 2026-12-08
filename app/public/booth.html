@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Booth · BoothFlow</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="wrap">
+  <header class="bar"><div><small>BoothFlow · booth staff</small><h1 id="title">Booth</h1></div><select id="pick"></select></header>
+  <div class="card" style="text-align:center">
+    <div class="mute">Now serving</div>
+    <div class="big" id="now" style="font-size:56px">–</div>
+    <div id="nowStatus" class="mute" style="min-height:20px"></div>
+  </div>
+  <div class="grid" style="grid-template-columns:1fr 1fr">
+    <button class="primary block" onclick="act('next')">Call next</button>
+    <button class="good block" onclick="act('serve')">They're here</button>
+    <button class="block" onclick="act('done')">Done</button>
+    <button class="bad block" onclick="act('noshow')">No-show</button>
+  </div>
+  <div class="card" style="margin-top:12px"><div class="row"><h2 class="grow" style="margin:0">Waiting</h2><span class="mute" id="stats"></span></div><div id="queue" class="list" style="margin-top:6px"></div></div>
+  <div class="card row"><span class="grow mute" id="openState"></span><button id="openBtn"></button></div>
+  <p class="mute" style="text-align:center">"Call next" finishes the current number first. A called number that never came counts as a no-show.</p>
+</main>
+<script src="common.js"></script>
+<script>
+let CFG, booth = localStorage.getItem("bf_booth");
+async function start() {
+  CFG = await api("GET", "/api/config");
+  if (!booth || !CFG.booths.some(b => b.id === booth)) booth = CFG.booths[0].id;
+  $("pick").innerHTML = CFG.categories.map((c, k) => `<optgroup label="${esc(c.name)}">${CFG.booths.filter(b => b.category === k).map(b => `<option ${b.id === booth ? "selected" : ""}>${b.id}</option>`).join("")}</optgroup>`).join("");
+  $("pick").onchange = () => { booth = $("pick").value; localStorage.setItem("bf_booth", booth); refresh(); };
+  live(refresh);
+}
+async function refresh() {
+  const r = await api("GET", "/api/booths/" + booth), b = r.booth, c = CFG.categories[b.category];
+  $("title").innerHTML = `<span class="sw" style="background:${c.color}"></span>${esc(c.name)} · ${esc(b.id)}`;
+  $("now").textContent = b.nowServing || "–";
+  $("nowStatus").innerHTML = b.nowServing ? (b.nowStatus === "called" ? `<span class="chip warn">Called · waiting for them</span>` : `<span class="chip good">Being served</span>`) : "Nobody at the counter.";
+  $("queue").innerHTML = r.queue.length ? r.queue.map((q, i) => `<div class="kv"><b>${esc(q.code)}</b><span class="mute">${i === 0 ? "next · " : ""}waiting ${Math.round((Date.now() - q.since) / 60000)} min</span></div>`).join("") : `<p class="mute">No one waiting.</p>`;
+  $("stats").textContent = `${r.queue.length} waiting · ~${b.waitMin} min · ${b.served} served today`;
+  $("openState").textContent = b.open ? "Booth is open: visitors can be sent here." : "Booth is closed: no new numbers are given out.";
+  $("openBtn").textContent = b.open ? "Close booth" : "Open booth";
+  $("openBtn").onclick = () => act(b.open ? "close" : "open");
+}
+async function act(a) { try { const r = await api("POST", `/api/booths/${booth}/${a}`); toast(r.message); refresh(); } catch (e) { toast(e.message, true); } }
+staffGate(start);
+</script>
+</body>
+</html>

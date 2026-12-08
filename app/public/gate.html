@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gate · BoothFlow</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="wrap">
+  <header class="bar"><div><small>BoothFlow · gate staff</small><h1>Entry & exit gate</h1></div><span class="mute" id="clock"></span></header>
+  <div class="card" id="crowd"></div>
+  <div class="card">
+    <form id="f" class="grid">
+      <input id="code" class="code" placeholder="W-0001" autocomplete="off" autocapitalize="characters" required>
+      <div class="row"><button type="submit" class="good grow" data-act="checkin">Check in</button><button type="button" class="grow" onclick="act('checkout')">Check out</button></div>
+    </form>
+    <div id="result" class="mute" style="margin-top:10px;min-height:22px"></div>
+  </div>
+  <div class="card"><h2>Walk-ins called to the gate</h2><div id="called" class="mute">–</div></div>
+  <div class="card"><h2>Recent activity</h2><div id="log" class="list mute"></div></div>
+  <p class="mute" style="text-align:center"><a href="dashboard.html">Organiser dashboard</a> · <a href="booth.html">Booth page</a></p>
+</main>
+<script src="common.js"></script>
+<script>
+$("f").onsubmit = e => { e.preventDefault(); act("checkin"); };
+async function act(kind) {
+  const code = $("code").value.trim().toUpperCase();
+  if (!code) return;
+  try {
+    const r = await api("POST", "/api/gate/" + kind, { code });
+    $("result").innerHTML = `<span class="chip good">OK</span> ${esc(r.message)}`; $("code").value = ""; $("code").focus();
+  } catch (e) { $("result").innerHTML = `<span class="chip bad">Stop</span> ${esc(e.message)}`; }
+}
+async function refresh() {
+  const a = await api("GET", "/api/admin");
+  $("clock").textContent = hhmm(a.now);
+  $("crowd").innerHTML = meter(a) + `<div class="mute" style="margin-top:6px">${a.reserved} places kept for booked visitors due now · ${a.waiting} waiting · room for ${a.room} more</div>`;
+  $("called").innerHTML = a.called.length ? `<div class="picks">${a.called.map(c => `<span class="chip good" style="font-size:15px">${esc(c)}</span>`).join("")}</div>` : "Nobody is being called right now.";
+  $("log").innerHTML = a.log.slice(0, 15).map(l => `<div class="kv"><span>${esc(l.msg)}</span><span>${hhmm(l.t)}</span></div>`).join("") || "Nothing yet.";
+}
+staffGate(() => { live(refresh); $("code").focus(); });
+</script>
+</body>
+</html>

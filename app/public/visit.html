@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Get your ticket · BoothFlow</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="wrap">
+  <header class="bar"><div><small>BoothFlow</small><h1 id="ev">Mall event</h1></div><span class="mute" id="clock"></span></header>
+  <div class="card" id="crowd"></div>
+  <div id="view"></div>
+  <p class="mute" style="text-align:center">No name or phone number needed. Your ticket lives on this phone only.</p>
+</main>
+<script src="common.js"></script>
+<script>
+let CFG = null, me = null, picks = new Set(), lastAlerts = "";
+const KEY = "bf_visitor";
+
+function catName(k) { return CFG.categories[k].name; }
+function catChip(k) { const c = CFG.categories[k]; return `<span class="sw" style="background:${c.color}"></span>${esc(c.name)}`; }
+
+async function refresh() {
+  CFG = await api("GET", "/api/config");   // small, and keeps slot availability fresh
+  const st = await api("GET", "/api/status");
+  $("ev").textContent = st.name; $("clock").textContent = hhmm(st.now);
+  $("crowd").innerHTML = meter(st) + (st.waiting ? `<div class="mute" style="margin-top:6px">${st.waiting} people in the waiting list</div>` : "");
+  const id = localStorage.getItem(KEY);
+  me = null;
+  if (id) { try { me = await api("GET", "/api/visitors/" + id); } catch (e) { if (e.status === 404) localStorage.removeItem(KEY); } }
+  render(st);
+}
+
+function render(st) {
+  const v = $("view");
+  if (!me || ["left", "cancelled", "expired"].includes(me.status)) return renderStart(st);
+  let html = "";
+  const tk = (chip, cls, body) => `<div class="card"><div class="ticket"><span class="chip ${cls}">${chip}</span><div class="num" style="margin-top:6px">${esc(me.code)}</div>${body}</div></div>`;
+  if (me.status === "booked") {
+    const early = Date.now() < me.earliestEntry;
+    html = tk("Entry booked", "blue", `<div style="margin-top:6px"><b>${me.slotLabel}</b></div><div class="mute">${early ? `Show this number at any entry gate from ${hhmm(me.earliestEntry)}. Until then, enjoy the mall.` : "You can enter now. Show this number at any entry gate."}</div>`)
+      + `<button class="bad block" onclick="cancelTicket()">Cancel my booking</button>`;
+  } else if (me.status === "waiting") {
+    html = tk("Waiting list", "warn", `<div class="big" style="margin-top:6px">#${me.waitingPos}</div><div class="mute">The event floor is full. Keep this page open and explore the mall. We'll call your number when there's room.</div>`)
+      + `<button class="bad block" onclick="cancelTicket()">Leave the waiting list</button>`;
+  } else if (me.status === "called") {
+    const left = Math.max(0, Math.ceil((me.callDeadline - Date.now()) / 60000));
+    html = `<div class="alert" style="margin-bottom:12px">🔔 Your turn to enter! Go to any entry gate within ${left} min.</div>`
+      + tk("Please enter now", "good", `<div class="mute" style="margin-top:6px">Show this number at the gate.</div>`)
+      + `<button class="bad block" onclick="cancelTicket()">I don't need it any more</button>`;
+  } else if (me.status === "inside") {
+    html = renderInside();
+  }
+  v.innerHTML = html;
+  alertIfCalled();
+}
+
+function renderStart(st) {
+  const ended = me && ["left", "cancelled", "expired"].includes(me.status);
+  const msg = !ended ? "" : me.status === "left" ? `<div class="card">Thanks for visiting! Ticket ${esc(me.code)} is closed.</div>`
+    : me.status === "expired" ? `<div class="card">Ticket ${esc(me.code)} expired because it wasn't used in time. You can get a new one below.</div>` : "";
+  const now = Date.now();
+  const slots = CFG.slots.filter(s => s.t + CFG.slotMinutes * 60000 > now);   // only slots that haven't ended
+  $("view").innerHTML = msg + `
+    <div class="card"><h2>Walk in now</h2>
+      <p class="mute">${st.room > 0 && !st.waiting ? "There's room right now. Get a number and show it at any entry gate." : "The floor is full right now. You'll get a waiting number and we'll call you when there's room. You can keep shopping meanwhile."}</p>
+      <button class="primary block" onclick="getTicket({type:'walkin'})">${st.room > 0 && !st.waiting ? "Get my entry number" : "Join the waiting list"}</button></div>
+    <div class="card"><h2>Or book an entry time</h2><p class="mute">Pick a ${CFG.slotMinutes}-minute window. Your place is kept for you.</p>
+      <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:6px">${slots.slice(0, 24).map(s => {
+        const left = s.cap - s.booked;
+        return `<button ${left <= 0 ? "disabled" : ""} onclick="getTicket({type:'booked',slot:${s.t}})">${s.label}<br><span class="mute" style="font-weight:500">${left <= 0 ? "full" : left + " left"}</span></button>`;
+      }).join("")}</div></div>`;
+}
+
+function renderInside() {
+  const active = me.bookings.filter(b => ["queued", "called", "serving"].includes(b.status));
+  const done = me.bookings.filter(b => ["done", "noshow"].includes(b.status));
+  const called = active.filter(b => b.status === "called");
+  const held = new Set(active.map(b => b.category));
+  const canBook = active.length < me.maxActiveBookings;
+  let h = called.map(b => `<div class="alert" style="margin-bottom:12px">🔔 ${esc(b.code)}: it's your turn. Go to booth <b>${esc(b.booth)}</b> now.</div>`).join("");
+  h += `<div class="card"><div class="row"><span class="chip good">Inside</span><b class="grow">${esc(me.code)}</b><button onclick="leaveNow()">I'm leaving</button></div></div>`;
+  h += `<div class="card"><h2>Your booth numbers</h2>${active.length ? active.map(b => `
+      <div class="kv"><div><b style="font-size:20px">${esc(b.code)}</b><div class="mute">${catChip(b.category)} · booth ${esc(b.booth)}</div></div>
+      <div style="text-align:right">${b.status === "queued" ? `<b>${b.ahead} ahead</b><div class="mute">~${b.waitMin} min · now serving ${esc(b.nowServing || "–")}</div>` : `<span class="chip good">${b.status === "called" ? "Your turn" : "Being served"}</span>`}
+      ${b.status === "queued" || b.status === "called" ? `<div><a href="#" onclick="cancelBooking('${b.id}');return false" class="mute">cancel</a></div>` : ""}</div></div>`).join("")
+    : `<p class="mute">No numbers yet. Pick a category below and we'll give you a number at the least busy booth. Browse freely until it's your turn.</p>`}
+    ${done.length ? `<div class="mute" style="margin-top:6px">Done: ${done.map(b => esc(b.code) + (b.status === "noshow" ? " (missed)" : "")).join(", ")}</div>` : ""}</div>`;
+  h += `<div class="card"><h2>Get a booth number</h2>${canBook ? "" : `<p class="mute">You can hold ${me.maxActiveBookings} numbers at a time.</p>`}
+    <div class="picks">${CFG.categories.map((c, k) => `<button class="pick" ${!canBook || held.has(k) ? "disabled" : ""} onclick="takeNumber(${k})" style="border-color:${c.color}"><span class="sw" style="background:${c.color}"></span>${esc(c.name)}</button>`).join("")}</div></div>`;
+  return h;
+}
+
+function alertIfCalled() {
+  if (!me) return;
+  const key = (me.status === "called" ? me.code : "") + me.bookings.filter(b => b.status === "called").map(b => b.code).join();
+  if (key && key !== lastAlerts && navigator.vibrate) navigator.vibrate([300, 150, 300]);
+  document.title = key ? "🔔 Your turn · BoothFlow" : "Your ticket · BoothFlow";
+  lastAlerts = key;
+}
+
+async function getTicket(body) {
+  try { me = await api("POST", "/api/visitors", body); localStorage.setItem(KEY, me.id); CFG = null; await refresh(); window.scrollTo(0, 0); }
+  catch (e) { toast(e.message, true); CFG = null; refresh(); }
+}
+async function cancelTicket() { if (!confirm("Cancel this ticket?")) return; try { await api("POST", `/api/visitors/${me.id}/cancel`); await refresh(); } catch (e) { toast(e.message, true); } }
+async function leaveNow() { if (!confirm("Check out of the event? Your booth numbers will be cancelled.")) return; try { await api("POST", `/api/visitors/${me.id}/leave`); await refresh(); } catch (e) { toast(e.message, true); } }
+async function takeNumber(cat) { try { me = await api("POST", `/api/visitors/${me.id}/bookings`, { category: cat }); const b = me.bookings[me.bookings.length - 1]; toast(`Your number is ${b.code} at booth ${b.booth}`); refresh(); } catch (e) { toast(e.message, true); } }
+async function cancelBooking(bid) { try { me = await api("POST", `/api/visitors/${me.id}/bookings/${bid}/cancel`); refresh(); } catch (e) { toast(e.message, true); } }
+
+live(refresh);
+</script>
+</body>
+</html>

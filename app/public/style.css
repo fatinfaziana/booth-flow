@@ -1,0 +1,50 @@
+:root{--bg:#f4f1ea;--panel:#fffdf8;--ink:#1f2a2e;--mute:#6b7378;--line:#d9d3c5;--gold:#b8892b;--good:#2f8f57;--bad:#b9473f;--blue:#3d7fd6;--warn:#c9861a}
+@media (prefers-color-scheme:dark){:root{--bg:#14181b;--panel:#1c2226;--ink:#e8e4da;--mute:#97a0a5;--line:#2e373c;--gold:#d9a94a;--good:#4cbf7a;--bad:#e0675e;--blue:#6aa3ee;--warn:#e0a640}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+a{color:var(--blue)}
+.wrap{max-width:520px;margin:0 auto;padding:14px}
+.wide{max-width:1280px}
+header.bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+header.bar h1{font-size:18px;margin:0}
+header.bar small{color:var(--gold);font-weight:600;letter-spacing:.5px;font-size:11px;text-transform:uppercase;display:block}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.card h2{font-size:15px;margin:0 0 8px}
+.mute{color:var(--mute);font-size:13px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.grow{flex:1}
+button,select,input{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 12px}
+button{cursor:pointer;font-weight:600}
+button:hover{border-color:var(--ink)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.primary{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+button.good{background:var(--good);color:#fff;border-color:var(--good)}
+button.bad{background:transparent;color:var(--bad);border-color:var(--bad)}
+button.block{width:100%;padding:13px}
+input.code{font-size:28px;font-weight:800;letter-spacing:2px;text-transform:uppercase;text-align:center;width:100%;font-variant-numeric:tabular-nums}
+.ticket{border:2px dashed var(--line);border-radius:16px;padding:16px;text-align:center}
+.ticket .num{font-size:46px;font-weight:800;letter-spacing:2px;font-variant-numeric:tabular-nums;line-height:1.1}
+.chip{display:inline-block;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;background:color-mix(in srgb,var(--mute) 18%,transparent);color:var(--mute)}
+.chip.good{background:color-mix(in srgb,var(--good) 18%,transparent);color:var(--good)}
+.chip.warn{background:color-mix(in srgb,var(--warn) 20%,transparent);color:var(--warn)}
+.chip.blue{background:color-mix(in srgb,var(--blue) 18%,transparent);color:var(--blue)}
+.chip.bad{background:color-mix(in srgb,var(--bad) 18%,transparent);color:var(--bad)}
+.alert{padding:12px;border-radius:12px;background:var(--ink);color:var(--panel);font-weight:600;animation:pulse 1.2s infinite}
+@keyframes pulse{50%{opacity:.78}}
+.meter{height:12px;border-radius:999px;background:color-mix(in srgb,var(--mute) 20%,transparent);overflow:hidden}
+.meter i{display:block;height:100%;background:var(--good);transition:width .4s}
+.meter.busy i{background:var(--warn)}.meter.full i{background:var(--bad)}
+.kv{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-size:14px}
+.kv:first-child{border-top:0}
+.picks{display:flex;flex-wrap:wrap;gap:6px}
+.pick{border-radius:999px;padding:7px 12px;font-weight:600;border:1px solid var(--line)}
+.sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:13px}
+th,td{text-align:left;padding:6px 6px;border-top:1px solid var(--line)}
+th{color:var(--mute);font-weight:600;font-size:12px;border-top:0}
+.big{font-size:40px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
+.grid{display:grid;gap:12px}
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--panel);padding:10px 16px;border-radius:12px;font-weight:600;max-width:90%;z-index:10;display:none}
+.toast.err{background:var(--bad);color:#fff}
+.login{max-width:340px;margin:60px auto}
+.list{max-height:280px;overflow:auto}

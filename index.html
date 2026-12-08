@@ -1,0 +1,676 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BoothFlow · mall event flow simulator</title>
+<style>
+:root{--bg:#f4f1ea;--panel:#fffdf8;--ink:#1f2a2e;--mute:#6b7378;--line:#d9d3c5;--gold:#b8892b;--good:#2f8f57;--bad:#b9473f;--blue:#3d7fd6}
+@media (prefers-color-scheme:dark){:root{--bg:#14181b;--panel:#1c2226;--ink:#e8e4da;--mute:#97a0a5;--line:#2e373c;--gold:#d9a94a;--good:#4cbf7a;--bad:#e0675e;--blue:#6aa3ee}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+body{display:grid;grid-template-columns:290px minmax(0,1fr) 420px;grid-template-rows:auto minmax(0,1fr);height:100vh}
+#view{grid-column:2;grid-row:2;position:relative;min-height:0;border-radius:10px;overflow:hidden;border:1px solid var(--line)}
+#c{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#side{grid-column:1;grid-row:2;overflow:auto;padding:0 10px 12px 12px;display:flex;flex-direction:column;gap:10px;min-height:0}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 4px 18px rgba(0,0,0,.12)}
+.top{grid-column:1/-1;grid-row:1;padding:10px 12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.top>*{pointer-events:auto}
+.title{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 12px;font-weight:700}
+.title small{color:var(--gold);font-weight:600;margin-left:6px;font-size:11px;letter-spacing:.5px}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel)}
+.seg button{border:0;border-radius:0;border-right:1px solid var(--line)}.seg button:last-child{border-right:0}
+.seg button.on{background:var(--ink);color:var(--panel)}
+button,select{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font:inherit;cursor:pointer}
+button:hover,select:hover{border-color:var(--ink)}
+.clock{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 12px;font-variant-numeric:tabular-nums;font-weight:700}
+.clock span{color:var(--mute);font-weight:500;margin-left:6px}
+#stats{grid-column:3;grid-row:2;margin:0 12px 12px 10px;overflow:auto;padding:12px 14px;min-height:0}
+#stats h3{margin:0 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--mute)}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th{font-size:11px;text-align:right;color:var(--mute);font-weight:600;padding:3px 0 5px}
+th:first-child,td:first-child{text-align:left}
+td+td,th+th{white-space:nowrap;padding-left:10px}
+td{text-align:right;padding:4px 0;border-top:1px solid var(--line);font-size:13px}
+td:first-child{color:var(--mute);padding-right:8px}
+td.act,th.act{font-weight:700;color:var(--ink)}
+.win{color:var(--good)}
+.save{margin-top:10px;padding:9px 10px;border-radius:8px;background:color-mix(in srgb,var(--good) 12%,transparent);border:1px solid color-mix(in srgb,var(--good) 40%,transparent);font-size:13px}
+.save b{color:var(--good)}
+.note{font-size:11px;color:var(--mute);margin-top:8px}
+.kz{margin-top:10px;padding:9px 10px;border:1px solid var(--line);border-radius:8px;font-size:12.5px}
+.kz h4{margin:0 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--mute);display:flex;justify-content:space-between;align-items:center}
+.kz h4 button{padding:2px 8px;font-size:11px;text-transform:none;letter-spacing:0}
+.kz table td{font-size:12px;padding:3px 0}
+.sw{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:0}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-left:2px;background:transparent;border:1px solid #7c8790}
+.dot.on{background:#3aa860;border-color:#3aa860}
+#phone{padding:10px;border-radius:26px;border:6px solid #222b30;background:var(--panel);min-height:360px;display:flex;flex-direction:column;flex:none}
+#phone .notch{width:70px;height:6px;border-radius:4px;background:#222b30;margin:0 auto 8px;flex:none}
+.ph-h{font-weight:700;font-size:15px;margin-bottom:4px}
+.ph-sub{color:var(--mute);font-size:12px}
+.how{padding-left:18px;margin:8px 0;font-size:12.5px}.how li{margin:3px 0}
+.picks{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0}
+.pick{padding:3px 9px;border-radius:999px;font-size:12px;border:1px solid var(--line);opacity:.55}
+.pick.on{opacity:1;color:#fff;border-color:transparent}
+.chip{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:.4px;text-transform:uppercase}
+.chip.blue{background:color-mix(in srgb,var(--blue) 18%,transparent);color:var(--blue)}
+.chip.amber{background:color-mix(in srgb,var(--gold) 20%,transparent);color:var(--gold)}
+.chip.green{background:color-mix(in srgb,var(--good) 18%,transparent);color:var(--good)}
+.ping{margin:8px 0;padding:8px;border-radius:10px;background:var(--ink);color:var(--panel);font-size:13px;animation:pulse 1.2s infinite}
+@keyframes pulse{50%{opacity:.75}}
+.kv{display:flex;justify-content:space-between;font-size:13px;padding:3px 0;border-top:1px solid var(--line)}
+.trip{margin-top:8px;font-size:12.5px}.trip div{display:flex;justify-content:space-between;padding:2px 0}
+.trip .st{color:var(--mute)}
+#phone .grow{flex:1}
+.cta{width:100%;background:var(--ink)!important;color:var(--panel)!important;border-color:var(--ink)!important;font-weight:600;margin-top:8px}
+.legend{padding:8px 10px;font-size:12px;display:grid;grid-template-columns:1fr 1fr;gap:4px 8px;flex:none}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}
+.modal{position:fixed;top:58px;right:12px;bottom:12px;width:420px;max-width:calc(100% - 24px);z-index:5;display:flex}
+.modal[hidden]{display:none}
+.modal .panel{width:100%;overflow:auto;padding:18px 20px;box-shadow:-8px 0 30px rgba(0,0,0,.25)}
+.modal h2{margin:0 0 4px}
+.rules{padding-left:20px;margin:10px 0 0}.rules li{margin:7px 0}.rules b{display:block}
+.rules span{color:var(--mute);font-size:13px}
+#err{display:none;position:fixed;inset:80px 12px auto;padding:12px}
+@media (max-width:1100px){html,body{overflow:auto}body{grid-template-columns:1fr;grid-template-rows:auto 60vh auto auto;height:auto}#view{grid-column:1;grid-row:2;margin:0 12px}#side{grid-column:1;grid-row:3;padding:12px}#stats{grid-column:1;grid-row:4;margin:0 12px 12px}.modal{top:auto;height:70vh}}
+</style>
+</head>
+<body>
+<div id="view"><canvas id="c"></canvas></div>
+<div class="top">
+  <div class="title">BoothFlow <small>MALL EVENT FLOW SIMULATOR</small></div>
+  <div class="seg" id="modes"><button data-m="trad">Traditional event</button><button data-m="flow">BoothFlow · kaizen cells</button></div>
+  <div class="seg" id="speeds"><button data-s="1">1×</button><button data-s="3">3×</button><button data-s="10">10×</button><button data-s="0">❚❚</button></div>
+  <select id="demand" title="Crowd level"><option value="0.7">Quiet weekday</option><option value="1" selected>Normal day</option><option value="1.3">Weekend peak</option></select>
+  <button id="restart">Restart day</button>
+  <button id="rulesB">Kaizen rules</button>
+  <div class="clock" id="clock">10:00</div>
+</div>
+
+<aside id="stats" class="panel">
+  <h3>Same visitors, two layouts · today</h3>
+  <table>
+    <thead><tr><th></th><th data-col="trad">Traditional</th><th data-col="flow">BoothFlow</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <div class="save" id="save">Visitors are arriving.</div>
+  <div class="kz" id="kz"></div>
+  <div class="note">Both columns use the exact same visitors, shopping lists and service times. Only the layout and flow differ. Energy covers hall lighting and cooling at 35 W/m² (booths' own power is the same in both); an empty cell dims to 35%. Tariff RM 0.45/kWh.</div>
+</aside>
+
+<div id="side">
+<div id="phone"><div class="notch"></div><div id="ph" class="grow"></div></div>
+
+<div class="legend panel">
+  <span><i style="background:#8fa3b0"></i>Walking</span>
+  <span><i style="background:#e0a030"></i>Standing in a line</span>
+  <span><i style="background:#3d7fd6"></i>Browsing till their slot</span>
+  <span><i style="background:#3aa860"></i>Being served</span>
+  <span><i style="background:#22b3a0"></i>Seated in the lounge</span>
+  <span><i style="background:#b9bec2"></i>Leaving</span>
+  <span><i style="background:#ffcc33"></i>You</span>
+</div>
+</div>
+
+<div id="sum" class="modal" hidden><div class="panel" id="sumBody"></div></div>
+<div id="rulesM" class="modal" hidden><div class="panel">
+  <h2>Kaizen rules in this layout</h2>
+  <div class="ph-sub">38 vendor booths in 6 categories, in a 52 × 34 m mall atrium. Same booths and same hall in both layouts.</div>
+  <ol class="rules">
+    <li><b>Cell division by category</b><span>Booths are grouped into category cells sized to demand: Food 10, Makeup 8, Clothes 6, Tech 6, Drinks 4, Arts &amp; crafts 4. Makeup gets more booths because it has the longest service time. They're placed in the order people shop: grab-and-go Drinks first, then Clothes and Makeup, then Arts &amp; crafts and Tech, and Food last as the anchor that pulls people past every cell, right beside the food court. The traditional layout mixes the same booths across a grid.</span></li>
+    <li><b>One-way serpentine with a shortcut</b><span>Four one-way aisles zig-zag through the hall, with booths standing back-to-back between them. A one-way shortcut aisle runs left to right across the middle, so you can skip the half of an aisle you don't need. It also leads straight into the food court. That fits 38 booths plus a food court and a stage, and no aisle has two-way traffic.</span></li>
+    <li><b>Few gates, each where it's needed (3 in, 3 out)</b><span>Entry 1 (main corridor) starts at Drinks. Entry 2 (escalator and lift lobby) joins at Makeup for people who don't want drinks or clothes. Entry 3 lets food-only visitors walk straight into the food court. Exit 3 (main corridor, after Makeup), Exit 2 (back, to car park lifts and toilets) and Exit 1 (main corridor, after the food court) mean you leave as soon as your list is done. Incoming and outgoing streams never meet.</span></li>
+    <li><b>Shortest one-way route</b><span>The app plans each visitor's route over the one-way aisles and picks the booth in each category with the best slot, taking the walk into account, plus the nearest exit. No forced walking (motion waste).</span></li>
+    <li><b>Heijunka (level loading)</b><span>For each category on your list the app books whichever of its booths has the earliest free slot, so one popular booth doesn't get a long line while its neighbours sit empty.</span></li>
+    <li><b>Pull, just-in-time slots</b><span>Each slot is timed to when you will reach that booth on your route. If you arrive early you keep browsing nearby. You only step up when it's your turn.</span></li>
+    <li><b>Remove waiting muda</b><span>No physical lines in the aisles: at most one or two people stand at a booth front.</span></li>
+    <li><b>Use the space</b><span>The dense serpentine frees the right side of the hall for food court seating and a pop-up stage for product demos and shows.</span></li>
+    <li><b>Zone energy control</b><span>Each cell is its own lighting and cooling zone. A cell with nobody in it for 3 minutes dims to 35%. Same for the food court.</span></li>
+    <li><b>Visual management (5S)</b><span>Colour-coded cells, floor arrows on every aisle, an orange exit corridor at the back, a green lane from Entry 3, and clear gate signs.</span></li>
+  </ol>
+  <button class="cta" onclick="document.getElementById('rulesM').hidden=true">Close</button>
+</div></div>
+<div id="err" class="panel">The 3D engine could not load. It needs internet once to fetch three.js from cdnjs.cloudflare.com.</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+/*SIM-START*/
+const OPEN=10*60, CLOSE=22*60, WALK=14;
+const CATS=[  // in walking order along the BoothFlow loop
+  {n:"Drinks",ab:"D",col:0x2fa3c4,css:"#2fa3c4",svc:1.5,p:.5},
+  {n:"Clothes",ab:"C",col:0xd9708a,css:"#d9708a",svc:4,p:.45},
+  {n:"Makeup",ab:"M",col:0xb36bd1,css:"#b36bd1",svc:5,p:.35},
+  {n:"Arts & crafts",ab:"A",col:0x7fae3e,css:"#7fae3e",svc:3,p:.28},
+  {n:"Tech",ab:"T",col:0x4a6fd1,css:"#4a6fd1",svc:4.5,p:.35},
+  {n:"Food",ab:"F",col:0xe08a2e,css:"#e08a2e",svc:2.5,p:.55},
+];
+const P=(x,z)=>({x,z});
+const KWM2=0.035, TARIFF=0.45, DIM=.35;
+let DEMAND=1;
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function hm(t){t=Math.floor(t);return String(Math.floor(t/60)).padStart(2,"0")+":"+String(t%60).padStart(2,"0")}
+function rate(t){const h=t/60,b=(c,w,a)=>a*Math.exp(-((h-c)**2)/(2*w*w));return t>CLOSE-45?0:DEMAND*(0.8+b(13,1,1.4)+b(19.2,1.2,1.7))}
+function genDay(seed){
+  const r=mulberry32(seed),L=[],lmax=4.2*DEMAND;let t=OPEN,n=0;
+  for(;;){t+=-Math.log(1-r())/lmax;if(t>CLOSE-45)break;
+    if(r()>=rate(t)/lmax)continue;
+    let plan=CATS.map((c,k)=>r()<c.p?k:-1).filter(k=>k>=0);
+    if(!plan.length)plan=[Math.floor(r()*6)];
+    while(plan.length>4)plan.splice(Math.floor(r()*plan.length),1);
+    const u=r();let src=0;for(let acc=0;src<SOURCES.length-1;src++){acc+=SOURCES[src].w;if(u<acc)break}
+    L.push({id:++n,t,plan,svc:CATS.map(c=>c.svc*(.6+.8*r())),pat:6+r()*14,sx:(r()-.5)*40,ex:(r()-.5)*6,sit:4+r()*8,src})}
+  return L;
+}
+
+/* ================= LAYOUT CONFIG: edit these to change the event floor ================= */
+const HALL={w:52,d:34};                       // metres; the front edge (z=+HZ) opens onto the main mall corridor
+const HX=HALL.w/2, HZ=HALL.d/2, HALL_A=HALL.w*HALL.d;
+const AISLE=3.5, BW=3, BD=2.5;                // aisle width, booth width and depth
+// BoothFlow: one-way serpentine of 4 aisles (down, up, down, up) plus a one-way shortcut aisle across the middle (left → right)
+const LX=[-21,-12.5,-4,4.5], ZF=HZ-3, ZB=-13, ZM=(ZF+ZB)/2;
+// booths on each aisle, split into the half before and the half after the shortcut, in walking order: [category, count]
+// (at most 6 booths per half; even counts, booths face each other in pairs)
+const LEGS=[
+  {halves:[[[0,4]],[[1,6]]]},   // down: Drinks, then Clothes
+  {halves:[[[2,4]],[[2,4]]]},   // up:   Makeup
+  {halves:[[[3,4]],[[4,6]]]},   // down: Arts & crafts, then Tech
+  {halves:[[[5,6]],[[5,4]]]},   // up:   Food
+];
+// gates: Entry 1 main corridor, Entry 2 escalator side, Entry 3 food court; Exit 1 main corridor after Food,
+// Exit 2 back (car park lifts, toilets), Exit 3 main corridor after Makeup
+const SIDE_DOOR_Z=ZB, E3_X=23.5, X1_X=16, X2_X=0, X3_X=(LX[1]+LX[2])/2, BACK_Z=-HZ+1.2;
+// food court seating and pop-up stage, to the right of the serpentine
+const LZ={x0:10,x1:22,z0:-9,z1:HZ-4}, STAGE={x0:11,x1:21,z0:-16.5,z1:-13.5};
+const TABLES=[];for(const x of[12.5,16.5,20.5])for(const z of[-6,-2,2,6,10])TABLES.push(P(x,z));
+const PILLARS=[];
+// traditional: rows of booths, categories shuffled, two-way aisles, one shared door at the front
+const T_ROWS=[10,2.5,-5,-12.5], T_COLS=[-19.5,-16.5,-13.5,-10.5,-7.5,7.5,10.5,13.5,16.5,19.5], VX=[-23.5,0,23.5], T_FRONT=13.75;
+
+/* ================= MALL LEVEL around the centre court =================
+   A typical Malaysian mall level (not any specific mall): the event fills the centre court, a corridor ring
+   runs round it, corridors lead to an anchor store at each end, shop lots line the corridors, the main entrance
+   and drop-off are to the north, toilets, surau and car park lifts are behind the court. */
+const RING=6, CF=HZ+3, CB=-HZ-3, CS=HX+3;     // centre lines of the front / back / side corridors of the ring
+const MALL={
+  anchors:[{n:"Department store",x0:-92,x1:-62,z0:-33,z1:33},{n:"Supermarket",x0:62,x1:92,z0:-33,z1:33}],
+  corridors:[{x0:-HX-RING,x1:HX+RING,z0:-HZ-RING,z1:HZ+RING},{x0:-62,x1:-HX-RING,z0:-6,z1:6},{x0:HX+RING,x1:62,z0:-6,z1:6},{x0:-6,x1:6,z0:HZ+RING,z1:36}],
+  shops:[{x0:-HX-RING,x1:-6,z0:HZ+RING,z1:33},{x0:6,x1:HX+RING,z0:HZ+RING,z1:33},{x0:-62,x1:-HX-RING,z0:6,z1:16},{x0:HX+RING,x1:62,z0:6,z1:16},
+         {x0:-62,x1:-HX-RING,z0:-16,z1:-6},{x0:HX+RING,x1:62,z0:-16,z1:-6},{x0:-HX-RING,x1:-11,z0:-33,z1:-HZ-RING},{x0:22,x1:HX+RING,z0:-33,z1:-HZ-RING}],
+  rooms:[{n:"Toilets · surau",x0:-10,x1:8,z0:-31,z1:-HZ-RING,col:0x8fa3b0},{n:"Car park lifts",x0:10,x1:20,z0:-30,z1:-HZ-RING,col:0x6f7f8c}],
+  escalators:[P(-CS,-1),P(CS,1)],
+};
+// where visitors come from, and each source's share of arrivals
+const SOURCES=[{n:"Main entrance",p:P(0,35),w:.35},{n:"Department store",p:P(-62,0),w:.2},{n:"Supermarket",p:P(62,0),w:.2},{n:"Car park lifts",p:P(15,-HZ-RING-1),w:.15},{n:"Escalator",p:P(-CS,-1),w:.1}];
+// walking path from a source to a point on the front corridor (x = tx), or to the west side door (Entry 2)
+function approach(si,tx,side){
+  const W=-CS,Ea=CS,F=CF,Bk=CB,D=SIDE_DOOR_Z;
+  switch(SOURCES[si].n){
+    case"Main entrance":return side?[P(0,F),P(W,F),P(W,D)]:[P(0,F),P(tx,F)];
+    case"Department store":return side?[P(W,0),P(W,D)]:[P(W,0),P(W,F),P(tx,F)];
+    case"Supermarket":return side?[P(Ea,0),P(Ea,Bk),P(W,Bk),P(W,D)]:[P(Ea,0),P(Ea,F),P(tx,F)];
+    case"Car park lifts":return side?[P(15,Bk),P(W,Bk),P(W,D)]:tx<0?[P(15,Bk),P(W,Bk),P(W,F),P(tx,F)]:[P(15,Bk),P(Ea,Bk),P(Ea,F),P(tx,F)];
+    default:return side?[P(W,D)]:[P(W,F),P(tx,F)];
+  }
+}
+
+/* ---- one-way walking graph: named points joined by one-way edges ---- */
+const NODES={},EDGES=[];
+const N=(n,x,z)=>{NODES[n]=P(x,z)};
+const E=(a,b,type)=>{const A=NODES[a],B=NODES[b],len=Math.hypot(B.x-A.x,B.z-A.z);EDGES.push({a,b,type,len,d:P((B.x-A.x)/len,(B.z-A.z)/len)})};
+LX.forEach((x,i)=>{N("T"+i,x,ZF);N("M"+i,x,ZM);N("B"+i,x,ZB)});
+N("E3J",LX[3],-10);N("X2N",X2_X,ZB);N("X3N",X3_X,ZF);N("FC",LZ.x0,ZM);N("FCT",LZ.x0,LZ.z1-.8);N("XQ",LZ.x0,HZ-1.2);
+N("BC0",LX[0],BACK_Z);N("BC1",X2_X-1.2,BACK_Z);N("X1",X1_X,HZ+.2);N("X2",X2_X,-HZ+.2);N("X3",X3_X,HZ+.2);
+E("T0","M0","leg");E("M0","B0","leg");E("B0","B1","turn");E("B1","M1","leg");E("M1","T1","leg");
+E("T1","X3N","turn");E("X3N","T2","turn");E("T2","M2","leg");E("M2","B2","leg");E("B2","X2N","turn");E("X2N","B3","turn");
+E("B3","E3J","leg");E("E3J","M3","leg");E("M3","T3","leg");
+E("M0","M1","cross");E("M1","M2","cross");E("M2","M3","cross");E("M3","FC","cross");
+E("B0","BC0","corr");E("BC0","BC1","corr");E("BC1","X2","exit");E("X2N","X2","exit");E("X3N","X3","exit");
+E("T3","FCT","fc");E("T3","XQ","exit");E("XQ","X1","exit");
+const EXIT_OUT={X1:[P(X1_X,HZ+2.5),P(X1_X+3,HZ+3.5)],X2:[P(X2_X,-HZ-3)],X3:[P(X3_X,HZ+2.5),P(X3_X-3,HZ+3.5)]};
+const EXIT_NAME={X1:"Exit 1 (main corridor)",X2:"Exit 2 (back · car park lifts & toilets)",X3:"Exit 3 (main corridor, after Makeup)"};
+// all-pairs shortest one-way paths (Floyd–Warshall; the graph is tiny)
+const NN=Object.keys(NODES),NI=Object.fromEntries(NN.map((n,i)=>[n,i]));
+const DIST=NN.map(()=>NN.map(()=>Infinity)),NEXT=NN.map(()=>NN.map(()=>-1));
+NN.forEach((n,i)=>{DIST[i][i]=0;NEXT[i][i]=i});
+for(const e of EDGES){const i=NI[e.a],j=NI[e.b];if(e.len<DIST[i][j]){DIST[i][j]=e.len;NEXT[i][j]=j}}
+for(let k=0;k<NN.length;k++)for(let i=0;i<NN.length;i++)for(let j=0;j<NN.length;j++)
+  if(DIST[i][k]+DIST[k][j]<DIST[i][j]){DIST[i][j]=DIST[i][k]+DIST[k][j];NEXT[i][j]=NEXT[i][k]}
+function nodePath(a,b){const out=[];let i=NI[a];const j=NI[b];while(i!==j){i=NEXT[i][j];out.push(NODES[NN[i]])}return out}
+function ptOn(l){const e=EDGES[l.e],A=NODES[e.a];return P(A.x+e.d.x*l.t,A.z+e.d.z*l.t)}
+// shortest one-way route between locations: {n:"node"} or {e:edgeIndex,t:metresAlongEdge}. null if unreachable
+function route(from,to){
+  const fe=from.e!==undefined,te=to.e!==undefined;
+  if(fe&&te&&to.e===from.e&&to.t>=from.t-1e-6)return{d:to.t-from.t,pts:[ptOn(to)]};
+  const sn=fe?EDGES[from.e].b:from.n,tn=te?EDGES[to.e].a:to.n,d=DIST[NI[sn]][NI[tn]];
+  if(!isFinite(d))return null;
+  const pts=[NODES[sn],...nodePath(sn,tn)];if(te)pts.push(ptOn(to));
+  return{d:(fe?EDGES[from.e].len-from.t:0)+d+(te?to.t:0),pts};
+}
+function locate(p){for(let i=0;i<EDGES.length;i++){const e=EDGES[i];if(e.type!=="leg")continue;const A=NODES[e.a];
+  const t=(p.x-A.x)*e.d.x+(p.z-A.z)*e.d.z,off=Math.abs((p.x-A.x)*e.d.z-(p.z-A.z)*e.d.x);if(off<.01&&t>=-1e-6&&t<=e.len+1e-6)return{e:i,t}}return null}
+const CAT_LEG=[];LEGS.forEach((L,li)=>L.halves.flat().forEach(([k])=>CAT_LEG[k]=li));
+function mkFlowBooths(){
+  const B=[],cnt=CATS.map(()=>0),len=ZF-ZB,XA=AISLE+.2,mid=len/2,edge=AISLE/2+BW/2+.05;
+  const ranges=[[edge,mid-XA/2-BW/2-.05],[mid+XA/2+BW/2+.05,len-edge]];
+  LEGS.forEach((L,li)=>{
+    const down=li%2===0,d=P(0,down?-1:1),z0=down?ZF:ZB;
+    L.halves.forEach((cells,h)=>{
+      const pairs=[];cells.forEach(([cat,c])=>{for(let j=0;j<c/2;j++)pairs.push(cat)});
+      const [lo,hi]=ranges[h];
+      pairs.forEach((cat,i)=>{const t=pairs.length===1?(lo+hi)/2:lo+i*(hi-lo)/(pairs.length-1),p=P(LX[li],z0+d.z*t);
+        for(const side of[-1,1]){const off=AISLE/2+BD/2,fo=AISLE/2-.5;
+          B.push({cat,n:CATS[cat].ab+(++cnt[cat]),x:p.x+side*off,z:p.z,sx:BD,sz:BW,fx:p.x+side*fo,fz:p.z,ax:p.x,az:p.z,al:d,loc:locate(p)})}});
+    });
+  });
+  return B;
+}
+function mkTradBooths(){
+  const r=mulberry32(7),cats=[];LEGS.flatMap(L=>L.halves.flat()).forEach(([k,c])=>{for(let j=0;j<c;j++)cats.push(k)});
+  for(let i=cats.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[cats[i],cats[j]]=[cats[j],cats[i]]}
+  const B=[],cnt=CATS.map(()=>0);let i=0;
+  for(const z of T_ROWS)for(const x of T_COLS){const cat=cats[i++];if(cat===undefined)continue;
+    B.push({cat,n:CATS[cat].ab+(++cnt[cat]),x,z,sx:BW,sz:BD,fx:x,fz:z+BD/2+.5,ax:x,az:z+3.75,al:P(x<0?1:-1,0)})}
+  return B;
+}
+function tradRoute(x,zf,tx,tz){
+  if(Math.abs(zf-tz)<.1)return[P(x,zf),P(tx,tz)];
+  const vx=VX.reduce((b,v)=>Math.abs(x-v)+Math.abs(v-tx)<Math.abs(x-b)+Math.abs(b-tx)?v:b);
+  return[P(x,zf),P(vx,zf),P(vx,tz),P(tx,tz)];
+}
+const FLOW_B=mkFlowBooths(), TRAD_B=mkTradBooths();
+// lighting zones on the BoothFlow floor: one per category cell + the lounge
+const ZONES=CATS.map((c,k)=>{let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;
+  for(const b of FLOW_B)if(b.cat===k){x0=Math.min(x0,b.x-b.sx/2,b.ax-AISLE/2);x1=Math.max(x1,b.x+b.sx/2,b.ax+AISLE/2);z0=Math.min(z0,b.z-b.sz/2,b.az-AISLE/2);z1=Math.max(z1,b.z+b.sz/2,b.az+AISLE/2)}
+  return{x0,x1,z0,z1,a:(x1-x0)*(z1-z0)}}).concat([{...LZ,a:(LZ.x1-LZ.x0)*(LZ.z1-LZ.z0),lounge:true}]);
+const ZONE_A=ZONES.reduce((s,z)=>s+z.a,0), LOUNGE_A=Math.round(ZONES[6].a+(STAGE.x1-STAGE.x0)*(STAGE.z1-STAGE.z0));
+
+class Sim{
+  constructor(mode,day){
+    Object.assign(this,{mode,day,i:0,t:OPEN,agents:[],you:null,pairs:new Set(),kw:0,standNow:0,lineNow:0});
+    this.r=mulberry32(mode==="trad"?11:22);
+    this.booths=(mode==="trad"?TRAD_B:FLOW_B).map((b,i)=>({...b,i,cur:null,until:0,line:[],book:[],nextFree:OPEN}));
+    this.zones=ZONES.map(z=>({...z,last:-99,on:true,occ:0}));
+    this.st={visits:0,skips:0,done:0,vStand:0,vBrowse:0,vVisits:0,vDist:0,conf:0,kwh:0,peakLine:0};
+  }
+  spawn(c){
+    const sp=SOURCES[c.src||0].p,a={c,id:c.id,you:!!c.you,x:sp.x,z:sp.z,path:[],dx:0,dz:-1,state:"walk",goal:"",stand:0,browse:0,visits:0,t0:this.t,plan:[...c.plan],log:{},booth:null,slot:0,s:0,wait:0};
+    this.agents.push(a);if(a.you)this.you=a;
+    if(this.mode==="trad"){a.goal="door";a.path=[...approach(c.src||0,0),P(0,HZ-.5)]}
+    else{const first=Math.min(...a.plan.map(k=>CAT_LEG[k]));a.entry=first===0?1:first===3?3:2;a.goal="kiosk";
+      a.path=a.entry===1?[...approach(c.src||0,-21),P(-21,HZ-.8)]:a.entry===3?[...approach(c.src||0,E3_X),P(E3_X,HZ-.8)]:[...approach(c.src||0,0,true),P(-HX+2,SIDE_DOOR_Z)]}
+  }
+  next(a){
+    const b0=a.booth,pre=b0?[P(b0.ax+(b0.fx-b0.ax)*.35,b0.az+(b0.fz-b0.az)*.35)]:[];/* step out on your own side of the aisle */a.booth=null;a.state="walk";
+    if(this.mode==="trad"){
+      const x=b0?b0.ax:0,zf=b0?b0.az:T_FRONT;
+      if(!a.plan.length){a.goal="exit";a.path=[...pre,...tradRoute(x,zf,0,T_FRONT),P(0,HZ+.2),P(a.c.ex,HZ+2.5),P(a.c.ex*4,HZ+3.5)];return}
+      const cat=a.plan.shift(),opts=this.booths.filter(b=>b.cat===cat),b=opts[Math.floor(this.r()*opts.length)];
+      a.booth=b;a.cat=cat;a.goal="booth";a.path=[...pre,...tradRoute(x,zf,b.ax,b.az)];return;
+    }
+    const here=b0?b0.loc:a.loc;
+    while(a.plan.length){
+      const cat=a.plan.shift();let best=null,bs=1e9,be=0,br=null;
+      for(const b of this.booths)if(b.cat===cat){const r=route(here,b.loc);if(!r)continue;
+        const eta=this.t+r.d/WALK+.2,slot=Math.max(eta,b.nextFree);if(slot<bs){bs=slot;best=b;be=eta;br=r}}
+      if(!best||(!a.you&&bs-be>a.c.pat)){this.st.skips++;a.log[cat]="skip";continue}
+      best.nextFree=bs+CATS[cat].svc;best.book.push(a);
+      Object.assign(a,{booth:best,cat,slot:bs,goal:"booth"});a.log[cat]="booked";
+      a.path=[...pre,...br.pts];return;
+    }
+    const pick=ns=>ns.map(n=>({n,r:route(here,{n})})).filter(c=>c.r).sort((x,y)=>x.r.d-y.r.d)[0];
+    if(a.food){const c=pick(["FC","FCT"]),tb=TABLES[Math.floor(this.r()*TABLES.length)];
+      a.goal="seat";a.path=[...pre,...c.r.pts,P(tb.x+(this.r()<.5?-1.4:1.4),tb.z)]}
+    else{const c=pick(["X1","X2","X3"]);a.goal="exit";a.exitName=c.n;a.path=[...pre,...c.r.pts,...EXIT_OUT[c.n]]}
+  }
+  toReady(a){const b=a.booth,k=b.book.filter(x=>x!==a&&x.state==="ready").length;a.state="ready";a.path=[P(b.fx+b.al.x*1.1*(k+1),b.fz+b.al.z*1.1*(k+1))]}
+  serve(a,b){b.cur=a;a.state="serve";a.path=[P(b.fx,b.fz)];b.until=this.t+a.c.svc[b.cat];b.line=b.line.filter(x=>x!==a);b.book=b.book.filter(x=>x!==a)}
+  step(dt){
+    this.t+=dt;
+    while(this.i<this.day.length&&this.day[this.i].t<=this.t)this.spawn(this.day[this.i++]);
+    for(const b of this.booths){
+      if(b.cur&&this.t>=b.until){const a=b.cur;b.cur=null;this.st.visits++;a.visits++;a.log[b.cat]="done";if(b.cat===5)a.food=true;this.next(a)}
+      if(b.cur)continue;
+      if(this.mode==="trad"){const h=b.line[0];if(h&&Math.hypot(h.x-b.fx,h.z-b.fz)<.2)this.serve(h,b)}
+      else{let h=null;for(const a of b.book)if(a.state==="ready"&&!a.path.length&&(!h||a.slot<h.slot))h=a;if(h)this.serve(h,b)}
+    }
+    for(const a of this.agents)this.move(a,dt);
+    this.agents=this.agents.filter(a=>{if(!a.gone)return true;
+      this.st.done++;this.st.vStand+=a.stand;this.st.vBrowse+=a.browse;this.st.vVisits+=a.visits;this.st.vDist+=a.dist||0;return false});
+    this.conflicts();
+    this.standNow=this.agents.filter(a=>a.state==="line"||a.state==="ready"||a.state==="scan").length;
+    this.lineNow=Math.max(0,...this.booths.map(b=>this.mode==="trad"?b.line.length:b.book.filter(a=>a.state==="ready").length));
+    this.st.peakLine=Math.max(this.st.peakLine,this.lineNow);
+    if(this.mode==="trad")this.kw=HALL_A*KWM2;
+    else{
+      for(const z of this.zones){z.occ=0}
+      for(const a of this.agents)for(const z of this.zones)if(a.x>z.x0&&a.x<z.x1&&a.z>z.z0&&a.z<z.z1)z.occ++;
+      let kw=(HALL_A-ZONE_A)*KWM2;
+      for(const z of this.zones){if(z.occ)z.last=this.t;z.on=this.t-z.last<3;kw+=z.a*KWM2*(z.on?1:DIM)}
+      this.kw=kw;
+    }
+    if(this.t<=CLOSE)this.st.kwh+=this.kw*dt/60;
+  }
+  conflicts(){ // two people walking towards each other inside the hall
+    const W=this.agents.filter(a=>a.walking&&a.state==="walk"&&a.z<HZ-.5&&a.z>-HZ&&Math.abs(a.x)<HX);
+    for(let i=0;i<W.length;i++)for(let j=i+1;j<W.length;j++){
+      const a=W[i],b=W[j];if(Math.abs(a.x-b.x)>1.4||Math.abs(a.z-b.z)>1.4)continue;
+      if(a.dx*b.dx+a.dz*b.dz>-.3)continue;
+      const k=a.id<b.id?a.id+"|"+b.id:b.id+"|"+a.id;if(!this.pairs.has(k)){this.pairs.add(k);this.st.conf++}
+    }
+  }
+  move(a,dt){
+    switch(a.state){
+      case"line":{const b=a.booth,k=b.line.indexOf(a);a.path=[P(b.fx+b.al.x*1.05*k,b.fz+(k?.6:0))];a.stand+=dt;break}
+      case"ready":a.stand+=dt;break;
+      case"scan":a.stand+=dt;if((a.wait-=dt)<=0){a.loc={n:["","T0","B0","E3J"][a.entry]};if(a.entry===3){a.state="walk";a.goal="lane";a.path=[P(E3_X,-11),P(LX[3]+2,-11)]}else this.next(a)}break;
+      case"browse":a.browse+=dt;if(this.t>=a.slot-.3)this.toReady(a);break;
+      case"sit":if((a.wait-=dt)<=0){a.state="walk";a.goal="exit";a.exitName="X1";a.path=[P(X1_X-1,HZ-4),P(X1_X-.4,HZ-1.2),P(X1_X,HZ+.2),P(X1_X,HZ+2.5),P(X1_X+3,HZ+3.5)]}break;
+    }
+    const p=a.path[0];
+    if(!p){a.walking=false;this.arrive(a);return}
+    const dx=p.x-a.x,dz=p.z-a.z,d=Math.hypot(dx,dz),s=WALK*dt;
+    a.walking=d>.05;if(d>1e-3){a.dx=dx/d;a.dz=dz/d}
+    if(Math.abs(a.x)<HX&&Math.abs(a.z)<HZ)a.dist=(a.dist||0)+Math.min(d,s);
+    if(d>s){a.x+=a.dx*s;a.z+=a.dz*s}else{a.x=p.x;a.z=p.z;a.path.shift()}
+  }
+  arrive(a){
+    if(a.state!=="walk")return;
+    if(a.goal==="exit"){a.gone=true;return}
+    if(this.mode==="trad"){
+      if(a.goal==="door"){a.goal="";this.next(a);return}
+      if(a.goal==="booth"){const b=a.booth,est=(b.line.length+(b.cur?1:0))*CATS[b.cat].svc;
+        if(!a.you&&est>a.c.pat){this.st.skips++;a.log[a.cat]="skip";this.next(a)}
+        else{b.line.push(a);a.state="line";a.log[a.cat]="line"}}
+      return;
+    }
+    if(a.goal==="kiosk"){a.state="scan";a.wait=.3;a.goal="";return}
+    if(a.goal==="lane"){a.goal="";this.next(a);return}
+    if(a.goal==="booth"){a.loc=a.booth.loc;
+      if(this.t<a.slot-.3){const b=a.booth,o=1.6+this.r()*2.4,side=(this.r()-.5)*1.6;
+        a.state="browse";a.path=[P(b.ax+b.al.x*o+b.al.z*side,b.az+b.al.z*o+b.al.x*side)]}
+      else this.toReady(a);return}
+    if(a.goal==="seat"){a.state="sit";a.wait=a.c.sit}
+  }
+  done(){return this.t>=CLOSE&&this.agents.length===0}
+}
+/*SIM-END*/
+
+/* ================= APP STATE ================= */
+let seed=Date.now()%100000,day,sims,mode="flow",speed=3,ended=false,youPick=new Set([0,3,5]);
+function newDay(){
+  DEMAND=+document.getElementById("demand").value;
+  day=genDay(seed++);sims={trad:new Sim("trad",day),flow:new Sim("flow",day)};ended=false;
+  document.getElementById("sum").hidden=true;clearPeople();
+}
+function addYou(){
+  const s=sims[mode];if(ended||s.t>=CLOSE-5||!youPick.size)return;
+  if(s.you&&!s.you.gone)return;
+  const c={id:"you"+Math.round(s.t*100),t:s.t,plan:[...youPick].sort(),svc:CATS.map(c=>c.svc),pat:999,sx:-4,ex:2,sit:8,src:0,you:true};
+  sims.trad.spawn(c);sims.flow.spawn(c);
+}
+
+/* ================= UI PANELS ================= */
+const $=id=>document.getElementById(id);
+const ROWS=[
+  ["stand","Avg. standing in lines per visitor"],
+  ["browse","Avg. browsing while waiting"],
+  ["walk","Avg. walking per visitor"],
+  ["now","People standing in lines now"],
+  ["peak","Longest line at one booth (peak)"],
+  ["conf","Cross-traffic conflicts"],
+  ["visits","Booth visits (sales chances)"],
+  ["skips","Booths skipped (lost sales)"],
+  ["lounge","Food court & stage space"],
+  ["zones","Lighting zones at full power"],
+  ["kwh","Electricity today"],
+  ["rm","Electricity cost"],
+];
+$("rows").innerHTML=ROWS.map(([k,l])=>`<tr><td>${l}</td><td id="t-${k}"></td><td id="f-${k}"></td></tr>`).join("");
+function vals(s){const st=s.st,n=st.done||1;return{
+  stand:st.done?(st.vStand/n).toFixed(1)+" min":"–",
+  browse:s.mode==="trad"?"–":st.done?(st.vBrowse/n).toFixed(1)+" min":"–",
+  now:s.standNow,peak:st.peakLine+" people",conf:st.conf,visits:st.visits,skips:st.skips,
+  lounge:s.mode==="trad"?"0 m²":LOUNGE_A+" m²",walk:st.done?(st.vDist/n).toFixed(0)+" m":"–",
+  zones:s.mode==="trad"?"whole hall":s.zones.filter(z=>z.on).length+" / "+s.zones.length,
+  kwh:st.kwh.toFixed(1)+" kWh",rm:"RM "+(st.kwh*TARIFF).toFixed(2)}}
+function renderStats(){
+  const T=vals(sims.trad),F=vals(sims.flow);
+  for(const [k] of ROWS){$("t-"+k).textContent=T[k];$("f-"+k).textContent=F[k];$("t-"+k).classList.toggle("act",mode==="trad");$("f-"+k).classList.toggle("act",mode==="flow")}
+  document.querySelectorAll("[data-col]").forEach(e=>e.classList.toggle("act",e.dataset.col===mode));
+  const a=sims.trad.st,b=sims.flow.st;
+  if(a.done<5)$("save").innerHTML="Visitors are arriving. Switch between the two layouts at any time. Both run at once.";
+  else{
+    const ta=a.vStand/a.done,tb=b.vStand/(b.done||1),cut=ta>0?Math.round((1-tb/ta)*100):0,kwh=a.kwh-b.kwh;
+    $("save").innerHTML=`BoothFlow cuts standing time by <b>${cut}%</b>, avoids <b>${a.conf-b.conf}</b> cross-traffic conflicts, keeps <b>${a.skips-b.skips}</b> more booth visits, fits a <b>${LOUNGE_A} m²</b> food court and stage, and saves <b>${kwh.toFixed(0)} kWh (RM ${(kwh*TARIFF).toFixed(2)})</b> so far today.`;
+  }
+  const f=sims.flow;
+  $("kz").innerHTML=`<h4>Kaizen board · category cells</h4>
+   <table><thead><tr><th>Cell</th><th>Serving</th><th>Next free slot</th><th>Lights</th></tr></thead><tbody>${CATS.map((c,k)=>{
+     const bs=f.booths.filter(b=>b.cat===k),serving=bs.filter(b=>b.cur).length,wait=Math.max(0,Math.min(...bs.map(b=>b.nextFree))-f.t);
+     return`<tr><td><i class="sw" style="background:${c.css}"></i>${c.n}</td><td>${bs.map(b=>`<i class="dot ${b.cur?"on":""}"></i>`).join("")}</td><td>${wait<.5?"now":"in "+Math.ceil(wait)+" min"}</td><td>${f.zones[k].on?"full":"dimmed"}</td></tr>`}).join("")}
+   <tr><td>Food court</td><td>${f.agents.filter(a=>a.state==="sit").length} seated</td><td></td><td>${f.zones[6].on?"full":"dimmed"}</td></tr></tbody></table>
+   <div class="note" style="margin-top:6px">Flow: Entry 1 (main corridor), Entry 2 (escalator) or Entry 3 (food court) → one-way serpentine with a shortcut aisle → whichever of Exit 3 (after Makeup), Exit 2 (back) or Exit 1 (after Food) is closest.</div>`;
+}
+$("ph").addEventListener("click",e=>{
+  if(e.target.id==="join")addYou();
+  if(e.target.dataset.k){const k=+e.target.dataset.k;youPick.has(k)?youPick.delete(k):youPick.add(k);lastPh="";renderPhone()}
+});
+let lastPh="";
+function tripList(a,s){
+  const items=a.c.plan.map(k=>{const st=a.log[k],cur=a.booth&&a.cat===k;
+    const txt=st==="done"?"✓ done":st==="skip"?"skipped":cur&&s.mode==="flow"?`${a.booth.n} · ${hm(a.slot)}`:cur?a.booth.n:"to do";
+    return`<div><span><i class="sw" style="background:${CATS[k].css}"></i>${CATS[k].n}</span><span class="st">${txt}</span></div>`}).join("");
+  return`<div class="trip">${items}</div>`;
+}
+function renderPhone(){
+  const s=sims[mode],a=s.you,o=sims[mode==="trad"?"flow":"trad"].you;let h;
+  const picks=CATS.map((c,k)=>`<span class="pick ${youPick.has(k)?"on":""}" data-k="${k}" style="${youPick.has(k)?"background:"+c.css:""}">${c.n}</span>`).join("");
+  const pickUI=`<div class="ph-sub" style="margin-top:8px">What do you want to shop for?</div><div class="picks">${picks}</div>`;
+  if(!a){
+    h=(mode==="flow"
+      ?`<div class="ph-h">BoothFlow</div><div class="ph-sub">Shop the event without standing in lines.</div><ol class="how"><li><b>Scan</b> the QR code at the entry</li><li><b>Pick</b> what you want to shop for</li><li>The app <b>books</b> the least busy booth in each category, timed to your walk</li><li><b>Follow the arrows</b> one way; browse until your slot</li></ol>`
+      :`<div class="ph-h">Traditional event</div><div class="ph-sub">No app. Booths are mixed across the hall, aisles are two-way, and you line up at whichever booth you find.</div>`)
+      +pickUI+`<button class="cta" id="join">Join the event as a visitor</button>`;
+  }else if(a.gone){
+    const other=o&&o.gone?`<div class="kv"><span>${mode==="flow"?"Traditional layout":"With BoothFlow"}</span><b>${o.stand.toFixed(0)} min standing</b></div>`:"";
+    a.endT=a.endT||s.t;
+    h=`<span class="chip green">Visit complete</span><div class="ph-h" style="margin-top:6px">Thanks for visiting!</div>${tripList(a,s)}
+      <div class="kv"><span>Time standing in lines</span><b>${a.stand.toFixed(0)} min</b></div>
+      ${mode==="flow"?`<div class="kv"><span>Browsing till slots</span><b>${a.browse.toFixed(0)} min</b></div>`:""}
+      <div class="kv"><span>Total visit</span><b>${(a.endT-a.t0).toFixed(0)} min</b></div>${other}
+      ${pickUI}<button class="cta" id="join">Visit again</button>`;
+  }else if(mode==="trad"){
+    const b=a.booth;let top;
+    if(a.state==="line"){const pos=b.line.indexOf(a)+1;top=`<span class="chip amber">Standing in line</span><div class="ph-h" style="margin-top:6px">#${pos} at ${b.n} (${CATS[b.cat].n})</div><div class="ph-sub">Standing so far: ${a.stand.toFixed(0)} min. The line blocks the aisle for everyone walking past.</div>`}
+    else if(a.state==="serve")top=`<span class="chip green">Being served</span><div class="ph-h" style="margin-top:6px">${b.n} · ${CATS[b.cat].n}</div>`;
+    else if(a.goal==="exit")top=`<span class="chip">Leaving</span><div class="ph-h" style="margin-top:6px">Back out through the shared door</div><div class="ph-sub">Against the people coming in.</div>`;
+    else top=`<span class="chip">Walking</span><div class="ph-h" style="margin-top:6px">${b?"Looking for "+b.n+" ("+CATS[b.cat].n+")":"Entering by the shared door"}</div><div class="ph-sub">Categories are mixed across the hall.</div>`;
+    h=top+tripList(a,s)+`<div class="kv" style="margin-top:6px"><span>Standing in lines</span><b>${a.stand.toFixed(0)} min</b></div>`;
+  }else{
+    const b=a.booth;let top;
+    if(a.goal==="kiosk"||a.state==="scan")top=`<span class="chip amber">Check-in</span><div class="ph-h" style="margin-top:6px">Scan the QR code at Entry ${a.entry}</div><div class="ph-sub">${a.entry===1?"Your list has drinks or clothes, so you start the loop from the main corridor.":a.entry===3?"You only want food, so you come straight into the food court. No need to walk the whole event.":"You skip drinks and clothes, so you come in by the escalator and join the loop at Makeup."}</div>`;
+    else if(a.state==="browse")top=`<span class="chip blue">Browsing</span><div class="ph-h" style="margin-top:6px">Your slot at ${b.n} is ${hm(a.slot)}</div><div class="ph-sub">In ${Math.max(1,Math.ceil(a.slot-s.t))} min. Look around the ${CATS[b.cat].n} cell. We'll ping you.</div>`;
+    else if(a.state==="ready")top=`<span class="chip green">${b.n}</span><div class="ping">🔔 It's your slot. Step up to ${b.n}.</div>`;
+    else if(a.state==="serve")top=`<span class="chip green">Being served</span><div class="ph-h" style="margin-top:6px">${b.n} · ${CATS[b.cat].n}</div>`;
+    else if(a.goal==="lane")top=`<span class="chip blue">Food court</span><div class="ph-h" style="margin-top:6px">Walk down the green lane to the Food cell</div><div class="ph-sub">You came in by Entry 3, so you skip the rest of the event.</div>`;
+    else if(a.state==="sit")top=`<span class="chip green">Lounge</span><div class="ph-h" style="margin-top:6px">Enjoy your food in the lounge</div><div class="ph-sub">Exit 1 is right beside you.</div>`;
+    else if(a.goal==="exit")top=`<span class="chip">Leaving</span><div class="ph-h" style="margin-top:6px">${EXIT_NAME[a.exitName]||"Exit 1 (main corridor)"}</div><div class="ph-sub">One way out, so you never walk against people coming in.</div>`;
+    else top=`<span class="chip blue">Booked</span><div class="ph-h" style="margin-top:6px">Next: ${b?b.n+" · "+CATS[b.cat].n:a.food?"food court seating":"exit"}</div><div class="ph-sub">${b?"Slot "+hm(a.slot)+". Follow the floor arrows.":"Follow the arrows."}</div>`;
+    h=top+tripList(a,s)+`<div class="kv" style="margin-top:6px"><span>Standing in lines</span><b>${a.stand.toFixed(0)} min</b></div>`;
+  }
+  if(h!==lastPh){$("ph").innerHTML=h;lastPh=h}
+}
+function showSummary(){
+  const a=sims.trad.st,b=sims.flow.st,kwh=a.kwh-b.kwh,n1=a.done||1,n2=b.done||1;
+  $("sumBody").innerHTML=`<h2>Mall closed: the day in numbers</h2><div class="ph-sub">${$("demand").selectedOptions[0].text}, ${day.length} visitors, ${TRAD_B.length} booths</div>
+  <table style="margin-top:10px"><thead><tr><th></th><th>Traditional</th><th>BoothFlow</th></tr></thead><tbody>
+  <tr><td>Avg. standing in lines</td><td>${(a.vStand/n1).toFixed(1)} min</td><td class="win">${(b.vStand/n2).toFixed(1)} min</td></tr>
+  <tr><td>Longest line at one booth</td><td>${a.peakLine}</td><td class="win">${b.peakLine}</td></tr>
+  <tr><td>Cross-traffic conflicts</td><td>${a.conf}</td><td class="win">${b.conf}</td></tr>
+  <tr><td>Booth visits</td><td>${a.visits}</td><td class="win">${b.visits}</td></tr>
+  <tr><td>Booths skipped (lost sales)</td><td>${a.skips}</td><td class="win">${b.skips}</td></tr>
+  <tr><td>Avg. walking per visitor</td><td>${(a.vDist/n1).toFixed(0)} m</td><td>${(b.vDist/n2).toFixed(0)} m</td></tr>
+  <tr><td>Food court &amp; stage</td><td>0 m²</td><td class="win">${LOUNGE_A} m²</td></tr>
+  <tr><td>Electricity (hall)</td><td>${a.kwh.toFixed(0)} kWh</td><td class="win">${b.kwh.toFixed(0)} kWh</td></tr></tbody></table>
+  <div class="save">Over a 30-day event this layout saves about <b>${Math.round(kwh*30).toLocaleString()} kWh (RM ${Math.round(kwh*TARIFF*30).toLocaleString()})</b> and gives vendors <b>${((b.visits-a.visits)*30).toLocaleString()}</b> more booth visits.</div>
+  <button class="cta" style="margin-top:12px" onclick="newDay()">Run another day</button>`;
+  $("sum").hidden=false;
+}
+
+/* ================= CONTROLS ================= */
+function setMode(m){mode=m;clearPeople();lastPh="";document.querySelectorAll("#modes button").forEach(b=>b.classList.toggle("on",b.dataset.m===m))}
+function setSpeed(v){speed=v;document.querySelectorAll("#speeds button").forEach(b=>b.classList.toggle("on",+b.dataset.s===v))}
+$("modes").onclick=e=>e.target.dataset.m&&setMode(e.target.dataset.m);
+$("speeds").onclick=e=>e.target.dataset.s&&setSpeed(+e.target.dataset.s);
+$("restart").onclick=newDay;$("demand").onchange=newDay;$("rulesB").onclick=()=>$("rulesM").hidden=false;
+
+/* ================= 3D ================= */
+let clearPeople=()=>{};
+if(!window.THREE){$("err").style.display="block"}
+else{
+const canvas=$("c"),dark=matchMedia("(prefers-color-scheme: dark)").matches;
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;
+const scene=new THREE.Scene();scene.background=new THREE.Color(dark?0x14181b:0xf4f1ea);
+const camera=new THREE.PerspectiveCamera(45,1,.1,400);
+scene.add(new THREE.HemisphereLight(0xffffff,dark?0x223:0x998877,dark?.55:.75));
+const sun=new THREE.DirectionalLight(0xffffff,dark?.35:.5);sun.position.set(20,40,25);sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-38,right:38,top:30,bottom:-30,near:1,far:100});scene.add(sun);
+const tradG=new THREE.Group(),flowG=new THREE.Group();scene.add(tradG,flowG);
+
+const mat=(c,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.8},o));
+function box(w,h,d,m,x,y,z,parent=scene){const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);b.position.set(x,y,z);b.castShadow=b.receiveShadow=true;parent.add(b);return b}
+function plane(w,d,m,x,z,y=.03,parent=scene){const p=new THREE.Mesh(new THREE.PlaneGeometry(w,d),m);p.rotation.x=-Math.PI/2;p.position.set(x,y,z);p.receiveShadow=true;parent.add(p);return p}
+function label(text,x,y,z,size=1,color="#1f2a2e",parent=scene){
+  const cv=document.createElement("canvas"),g=cv.getContext("2d");g.font="600 44px -apple-system,Segoe UI,sans-serif";
+  const w=g.measureText(text).width+36;cv.width=w;cv.height=68;g.font="600 44px -apple-system,Segoe UI,sans-serif";
+  g.fillStyle="rgba(255,253,248,.92)";g.beginPath();g.roundRect?g.roundRect(0,0,w,68,16):g.rect(0,0,w,68);g.fill();
+  g.fillStyle=color;g.textBaseline="middle";g.fillText(text,18,36);
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv),depthTest:false,transparent:true}));
+  s.scale.set(w/68*1.6*size,1.6*size,1);s.position.set(x,y,z);s.renderOrder=10;parent.add(s);return s}
+
+// shell: hall floor, mall corridors, walls, pillars, escalator
+plane(HALL.w,HALL.d,mat(dark?0x2a3034:0xe6e0d2),0,0,0);
+const corM=mat(dark?0x232a2e:0xd2cab8);
+for(const c of MALL.corridors)plane(c.x1-c.x0,c.z1-c.z0,corM,(c.x0+c.x1)/2,(c.z0+c.z1)/2,-.01);
+const SHOP_N=["Fashion","Café","Pharmacy","Phones","Shoes","Bank","Optical","Bakery","Books","Kids","Bubble tea","Sports","Watches","Beauty","Travel","Gadgets"];
+const shopC=[0xc9b8a0,0xb7c4cf,0xc8d1b9,0xd7c3b5,0xbfb4cc];let si=0;
+for(const b of MALL.shops){const horiz=(b.x1-b.x0)>=(b.z1-b.z0),len=horiz?b.x1-b.x0:b.z1-b.z0,n=Math.max(1,Math.round(len/7)),u=len/n;
+  for(let i=0;i<n;i++){const cx=horiz?b.x0+u*(i+.5):(b.x0+b.x1)/2,cz=horiz?(b.z0+b.z1)/2:b.z0+u*(i+.5);
+    box(horiz?u-.4:b.x1-b.x0,4.2,horiz?b.z1-b.z0:u-.4,mat(shopC[si%5]),cx,2.1,cz);
+    if(si%2===0)label(SHOP_N[(si/2)%SHOP_N.length],cx,5,cz,.55,"#5a5f63");si++}}
+for(const a of MALL.anchors){box(a.x1-a.x0,8,a.z1-a.z0,mat(dark?0x56616a:0xb9c3c9),(a.x0+a.x1)/2,4,(a.z0+a.z1)/2);label(a.n+" (anchor)",(a.x0+a.x1)/2,10,(a.z0+a.z1)/2,1.2)}
+for(const r of MALL.rooms){box(r.x1-r.x0,4.2,r.z1-r.z0,mat(r.col),(r.x0+r.x1)/2,2.1,(r.z0+r.z1)/2);label(r.n,(r.x0+r.x1)/2,5.6,(r.z0+r.z1)/2,.7)}
+plane(12,3,mat(0x2f8f57,{transparent:true,opacity:.5}),0,35,.01);label("Main entrance · drop-off",0,3,35,.8,"#1f6b3f");
+label("Main mall corridor",-14,1.4,CF,.7);
+const wallM=mat(dark?0x30383d:0xd8d0bf),dz0=SIDE_DOOR_Z-2,dz1=SIDE_DOOR_Z+2;
+for(const s of[-1,1])box(HX-2,5,.6,wallM,s*(HX+2)/2,2.5,-HZ);box(4,5,.6,wallM,X2_X,2.5,-HZ,tradG);   // back door gap = Exit 2
+box(.6,5,dz0+HZ,wallM,-HX,2.5,(-HZ+dz0)/2);box(.6,5,HZ-dz1,wallM,-HX,2.5,(dz1+HZ)/2);box(.6,5,4,wallM,-HX,2.5,SIDE_DOOR_Z,tradG);
+box(.6,5,HALL.d,wallM,HX,2.5,0);
+const railM=mat(0x9fb3bd,{transparent:true,opacity:.55});
+function rail(gaps,parent){let x=-HX;for(const [g0,g1] of [...gaps,[HX,HX]]){if(g0>x)box(g0-x,1.2,.25,railM,(x+g0)/2,.6,HZ,parent);x=g1}}
+rail([[-2.5,2.5]],tradG);rail([[-23,-19],[X3_X-2.2,X3_X+2.2],[X1_X-2.2,X1_X+2.2],[E3_X-2.2,E3_X+2.2]],flowG);
+for(const p of PILLARS){const c=new THREE.Mesh(new THREE.CylinderGeometry(.6,.6,12,16),mat(dark?0x59636a:0xcfc6b2));c.position.set(p.x,6,p.z);c.castShadow=true;scene.add(c)}
+for(const e of MALL.escalators){const esc=box(2.2,.5,10,mat(0x7c8790,{metalness:.4}),e.x,2.4,e.z);esc.rotation.x=.45}
+box(2.8,4.5,2.4,mat(0x9aa3a8),-CS,2.25,8);label("Escalator · lift lobby",-CS,6,3,.7);label("Escalator",CS,5.5,1,.6)
+
+// booths (one mesh set per layout)
+function boothMesh(b,parent){
+  const c=CATS[b.cat].col;
+  box(b.sx,1.1,b.sz,mat(dark?0x3a3f44:0xf3efe6),b.x,.55,b.z,parent);
+  box(b.sx,.25,b.sz,mat(c),b.x,2.9,b.z,parent);
+  for(const dx of[-1,1])for(const dz of[-1,1])box(.15,2.8,.15,mat(0x777f86),b.x+dx*(b.sx/2-.1),1.4,b.z+dz*(b.sz/2-.1),parent);
+  const lamp=new THREE.Mesh(new THREE.SphereGeometry(.28,10,8),mat(0x222,{emissive:0x3aa860,emissiveIntensity:0}));lamp.position.set(b.x,3.3,b.z);parent.add(lamp);
+  label(b.n,b.x,3.9,b.z,.55,CATS[b.cat].css,parent);
+  return lamp;
+}
+const tradLamps=TRAD_B.map(b=>boothMesh(b,tradG)),flowLamps=FLOW_B.map(b=>boothMesh(b,flowG));
+const lampM=()=>mat(0xffffff,{emissive:0xfff2cc,emissiveIntensity:1});
+
+// traditional: one shared door, full lighting
+for(const s of[-1,1])box(.4,3.4,.4,mat(0xb8892b),s*2.6,1.7,HZ,tradG);
+box(5.6,.4,.5,mat(0xb8892b),0,3.4,HZ,tradG);label("Door · in + out",0,4.6,HZ,.75,"#8a5a12",tradG);
+for(let i=-1;i<=1;i++)for(let j=0;j<2;j++)box(2.4,.2,2.4,lampM(),i*16,11,-8+j*14,tradG);
+label("Categories mixed · two-way aisles",0,7,-HZ,.8,"#8a5a12",tradG);
+
+// BoothFlow: loop aisle with arrows, cell tints, gates, lounge
+const aisleM=mat(dark?0x3a4247:0xf6f2e8);
+const crossM=mat(0x3aa860,{emissive:0x3aa860,emissiveIntensity:.15,transparent:true,opacity:.3});
+for(const e of EDGES){if(!["leg","turn","cross"].includes(e.type))continue;const A=NODES[e.a],B=NODES[e.b],h=Math.abs(e.d.x)>.5;
+  plane(h?e.len+AISLE:AISLE,h?AISLE:e.len+AISLE,e.type==="cross"?crossM:aisleM,(A.x+B.x)/2,(A.z+B.z)/2,e.type==="cross"?.025:.02,flowG)}
+const arrowM=mat(0x3aa860,{emissive:0x3aa860,emissiveIntensity:.5}),chevG=new THREE.ConeGeometry(.5,1.1,3);
+const exitArrowM=mat(0xe08a2e,{emissive:0xe08a2e,emissiveIntensity:.5});
+for(const e of EDGES){if(!["leg","turn","cross","corr"].includes(e.type))continue;const A=NODES[e.a];
+  for(let t=1.6;t<e.len-1;t+=4.2){const a=new THREE.Mesh(chevG,e.type==="corr"?exitArrowM:arrowM);
+    a.position.set(A.x+e.d.x*t,.07,A.z+e.d.z*t);a.rotation.x=-Math.PI/2;a.rotation.z=-Math.atan2(e.d.x,e.d.z)+Math.PI;flowG.add(a)}}
+label("Shortcut aisle · one way →",X3_X,2.4,ZM,.65,"#1f6b3f",flowG);
+const zoneMats=ZONES.map((z,k)=>{const col=k<6?CATS[k].col:0x22b3a0;const m=mat(col,{emissive:col,emissiveIntensity:.25,transparent:true,opacity:.3});
+  plane(z.x1-z.x0,z.z1-z.z0,m,(z.x0+z.x1)/2,(z.z0+z.z1)/2,.015,flowG);return m});
+const zoneLamps=ZONES.map(z=>box(2.4,.2,2.4,lampM(),(z.x0+z.x1)/2,11,(z.z0+z.z1)/2,flowG));
+CATS.forEach((c,k)=>{const z=ZONES[k];label(c.n+" · "+FLOW_B.filter(b=>b.cat===k).length,(z.x0+z.x1)/2,6.4,(z.z0+z.z1)/2,.9,c.css,flowG)});
+function gate(x,z,rot,txt,col,css){const g=new THREE.Group();for(const s of[-1,1]){const p=new THREE.Mesh(new THREE.BoxGeometry(.4,3.6,.4),mat(col));p.position.set(s*2.2,1.8,0);g.add(p)}
+  const t=new THREE.Mesh(new THREE.BoxGeometry(4.8,.45,.5),mat(col,{emissive:col,emissiveIntensity:.4}));t.position.y=3.6;g.add(t);g.position.set(x,0,z);g.rotation.y=rot;flowG.add(g);label(txt,x,5,z,.75,css,flowG)}
+gate(-21,HZ,0,"Entry 1 · start",0x2f8f57,"#1f6b3f");gate(E3_X,HZ,0,"Entry 3 · food court",0x2f8f57,"#1f6b3f");gate(X1_X,HZ,0,"Exit 1",0xe08a2e,"#9a5410");gate(X3_X,HZ,0,"Exit 3",0xe08a2e,"#9a5410");
+gate(-HX,SIDE_DOOR_Z,Math.PI/2,"Entry 2",0x2f8f57,"#1f6b3f");gate(X2_X,-HZ,0,"Exit 2 · car park & toilets",0xe08a2e,"#9a5410");
+plane(-LX[0]+X2_X,1.6,mat(0xe08a2e,{emissive:0xe08a2e,emissiveIntensity:.3,transparent:true,opacity:.6}),(LX[0]+X2_X)/2,BACK_Z,.03,flowG);
+plane(1.6,HZ-11-2,mat(0x3aa860,{emissive:0x3aa860,emissiveIntensity:.25,transparent:true,opacity:.45}),E3_X,(HZ-1+(-11))/2,.03,flowG);
+box(1.2,2.2,.7,mat(0x1f7a6d),-18.6,1.1,HZ-.9,flowG);box(1.2,2.2,.7,mat(0x1f7a6d),E3_X-2.5,1.1,HZ-1.2,flowG);box(1.2,2.2,.7,mat(0x1f7a6d),-23.5,1.1,SIDE_DOOR_Z+2.3,flowG);
+label("QR check-in",-16.5,2.8,HZ-1.6,.6,"#1f7a6d",flowG);
+for(const t of TABLES){const c=new THREE.Mesh(new THREE.CylinderGeometry(.8,.8,.9,14),mat(0x9c7b55));c.position.set(t.x,.45,t.z);c.castShadow=true;flowG.add(c);
+  for(const s of[-1,1])box(.6,.5,.6,mat(0x6fb5ad),t.x+s*1.4,.25,t.z,flowG)}
+label("Food court seating",(LZ.x0+LZ.x1)/2,3.2,LZ.z1-1,.8,"#17766a",flowG);
+box(STAGE.x1-STAGE.x0,.7,STAGE.z1-STAGE.z0,mat(0x3b3f6e),(STAGE.x0+STAGE.x1)/2,.35,(STAGE.z0+STAGE.z1)/2,flowG);
+box(STAGE.x1-STAGE.x0,3.5,.3,mat(0x23264a,{emissive:0x4a52a8,emissiveIntensity:.5}),(STAGE.x0+STAGE.x1)/2,2.4,STAGE.z0+.2,flowG);
+label("Pop-up stage · demos & shows",(STAGE.x0+STAGE.x1)/2,4.8,STAGE.z0+.5,.75,"#3b3f6e",flowG);
+
+// people
+const COL={walk:0x8fa3b0,line:0xe0a030,ready:0xe0a030,scan:0xe0a030,browse:0x3d7fd6,serve:0x3aa860,sit:0x22b3a0};
+const bodyG=new THREE.CylinderGeometry(.42,.5,1.4,10),headG=new THREE.SphereGeometry(.36,12,10),markG=new THREE.ConeGeometry(.45,.9,12);
+const meshes=new Map();
+function person(a){
+  const g=new THREE.Group(),m=mat(0x888888);const b=new THREE.Mesh(bodyG,m);b.position.y=.7;b.castShadow=true;
+  const h=new THREE.Mesh(headG,a.you?mat(0xffcc33,{emissive:0xffcc33,emissiveIntensity:.4}):mat(0xf0d2b6));h.position.y=1.65;h.castShadow=true;g.add(b,h);
+  if(a.you){g.scale.setScalar(1.3);const mk=new THREE.Mesh(markG,mat(0xffcc33,{emissive:0xffcc33,emissiveIntensity:.8}));mk.rotation.x=Math.PI;mk.position.y=3;g.add(mk);g.userData.mk=mk}
+  g.userData.m=m;scene.add(g);return g}
+clearPeople=()=>{for(const g of meshes.values())scene.remove(g);meshes.clear()};
+let clock=0;
+function draw(){
+  const s=sims[mode],seen=new Set(),flow=mode==="flow";
+  for(const a of s.agents){
+    let g=meshes.get(a.id);if(!g){g=person(a);meshes.set(a.id,g)}
+    seen.add(a.id);g.position.set(a.x,a.walking?Math.abs(Math.sin(clock*9+a.c.ex*9))*.15:0,a.z);
+    g.userData.m.color.setHex(a.goal==="exit"&&a.state==="walk"?0xb9bec2:COL[a.state]||0x888888);
+    if(g.userData.mk)g.userData.mk.position.y=3+Math.sin(clock*4)*.25;
+    if(a.walking)g.rotation.y=Math.atan2(a.dx,a.dz);
+  }
+  for(const [id,g] of meshes)if(!seen.has(id)){scene.remove(g);meshes.delete(id)}
+  (flow?flowLamps:tradLamps).forEach((l,i)=>l.material.emissiveIntensity=s.booths[i].cur?1.2:0);
+  if(flow)s.zones.forEach((z,k)=>{zoneMats[k].opacity=z.on?.32:.08;zoneMats[k].emissiveIntensity=z.on?.3:0;zoneLamps[k].material.emissiveIntensity=z.on?1:.05});
+  tradG.visible=!flow;flowG.visible=flow;
+}
+// camera
+const G={th:0,ph:.78,r:74},cur={...G};let drag=null;
+canvas.addEventListener("pointerdown",e=>{drag={x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);canvas.style.cursor="grabbing"});
+canvas.addEventListener("pointermove",e=>{if(!drag)return;G.th-=(e.clientX-drag.x)*.006;G.ph=Math.min(1.4,Math.max(.15,G.ph-(e.clientY-drag.y)*.005));drag.x=e.clientX;drag.y=e.clientY});
+canvas.addEventListener("pointerup",()=>{drag=null;canvas.style.cursor="grab"});
+canvas.addEventListener("wheel",e=>{e.preventDefault();G.r=Math.min(230,Math.max(20,G.r*(1+Math.sign(e.deltaY)*.08)))},{passive:false});
+const view=$("view");function resize(){const w=view.clientWidth||1,h=view.clientHeight||1;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
+new ResizeObserver(resize).observe(view);resize();
+
+let last=performance.now(),uiT=0;
+requestAnimationFrame(function loop(now){
+  requestAnimationFrame(loop);
+  const real=Math.min(.1,(now-last)/1000);last=now;clock+=real;
+  if(!ended&&speed>0){let dt=real*speed;while(dt>0){const h=Math.min(dt,.1);sims.trad.step(h);sims.flow.step(h);dt-=h}
+    if((sims.trad.done()&&sims.flow.done())||sims.flow.t>CLOSE+180){ended=true;showSummary()}}
+  for(const k of["th","ph","r"])cur[k]+=(G[k]-cur[k])*.15;
+  camera.position.set(cur.r*Math.sin(cur.ph)*Math.sin(cur.th),cur.r*Math.cos(cur.ph),4+cur.r*Math.sin(cur.ph)*Math.cos(cur.th));camera.lookAt(0,0,0);
+  draw();renderer.render(scene,camera);
+  if((uiT+=real)>.25){uiT=0;const s=sims.flow;$("clock").innerHTML=hm(Math.min(s.t,CLOSE))+(s.t>=CLOSE?"<span>closed · finishing up</span>":`<span>${sims[mode].agents.length} visitors at the event</span>`);renderStats();renderPhone()}
+});
+}
+newDay();setMode("flow");setSpeed(3);
+</script>
+</body>
+</html>
