@@ -386,18 +386,15 @@ const server = http.createServer(async (req, res) => {
     if (scan) { res.writeHead(302, { location: "/gate.html?t=" + encodeURIComponent(scan[1].toUpperCase()) }); return res.end(); }
     // temporary diagnostic: reports whether the staff PIN header survives the proxy in front of us.
     // It never echoes the PIN, only whether it arrived, how long it was, and the header names seen.
-    if (p === "/api/diag") {
-      const h = req.headers["x-staff-pin"], basic = String(req.headers.authorization || "").startsWith("Basic ");
+    // Only exposed when STAFF_PIN is missing, i.e. when the staff tools are locked and someone needs to debug why.
+    if (p === "/api/diag" && !STAFF_PIN) {
+      const h = req.headers["x-staff-pin"];
       return send(res, 200, {
         pinHeader: h === undefined ? "missing" : `arrived (${String(h).length} chars)`,
-        pinMatches: STAFF_PIN ? String(h || "") === STAFF_PIN : null,
-        basicAuth: basic ? "arrived" : "missing",
-        staffPinSet: !!STAFF_PIN, staffPinLength: STAFF_PIN ? STAFF_PIN.length : 0,
         rawEnv: process.env.STAFF_PIN === undefined ? "undefined" : `defined, ${process.env.STAFF_PIN.length} chars`,
-        pinFromEnv: PIN_FROM_ENV, hosted: HOSTED,
-        headerNames: Object.keys(req.headers).sort(),
+        hosted: HOSTED,
         commit: process.env.RENDER_GIT_COMMIT ? process.env.RENDER_GIT_COMMIT.slice(0, 7) : "unknown",
-        uptimeSec: Math.round(process.uptime()),
+        hint: "STAFF_PIN is not set on this service. Add it in Render → this service → Environment, then redeploy.",
       });
     }
     if (p === "/api/staff/login" && req.method === "POST") {

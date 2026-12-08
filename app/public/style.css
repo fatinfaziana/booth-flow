@@ -48,3 +48,9 @@ th{color:var(--mute);font-weight:600;font-size:12px;border-top:0}
 .toast.err{background:var(--bad);color:#fff}
 .login{max-width:340px;margin:60px auto}
 .list{max-height:280px;overflow:auto}
+/* staff sign-in sheet, opened from the small "Staff" link on the visitor page */
+.sheet{position:fixed;inset:0;background:color-mix(in srgb,var(--ink) 55%,transparent);display:flex;align-items:flex-start;justify-content:center;padding:16px;z-index:20;overflow:auto}
+.sheet .login{margin:40px auto 0;width:100%;box-shadow:0 18px 50px color-mix(in srgb,var(--ink) 35%,transparent)}
+/* the one discreet staff entry point; quiet enough that visitors ignore it */
+.stafflink{color:var(--mute);font-size:12px;text-decoration:none;border-bottom:1px dotted var(--mute);padding-bottom:1px}
+.stafflink:hover{color:var(--ink);border-bottom-color:var(--ink)}

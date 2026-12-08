@@ -32,6 +32,52 @@ function live(fn) {
 // Staff sign-out (forget the PIN on this device)
 function signOut() { sessionStorage.removeItem("bf_pin"); localStorage.removeItem("bf_pin"); location.reload(); }
 
+// Already signed in on this device?
+function staffPin() { return sessionStorage.getItem("bf_pin") || localStorage.getItem("bf_pin"); }
+
+// One link for everyone: the visitor page carries a small "Staff" link that opens this.
+// Asks for the PIN, then sends the team to wherever they were headed (dashboard by default).
+function staffSignIn(dest) {
+  dest = dest || "/dashboard.html";
+  // already signed in: check the PIN is still valid, then go straight through
+  if (staffPin()) {
+    api("POST", "/api/staff/login").then(() => { location.href = dest; })
+      .catch(() => { sessionStorage.removeItem("bf_pin"); localStorage.removeItem("bf_pin"); staffSignIn(dest); });
+    return;
+  }
+  const back = document.createElement("div");
+  back.className = "sheet";
+  back.innerHTML = `<div class="card login" role="dialog" aria-modal="true" aria-labelledby="siTitle">
+    <div class="row" style="justify-content:space-between"><h2 id="siTitle" style="margin:0">Team sign-in</h2><a href="#" id="siClose" class="mute" aria-label="Close">Close</a></div>
+    <p class="mute">Enter the staff PIN. Visitors don't need this — your ticket works without it.</p>
+    <form id="siForm" class="grid">
+      <input id="siPin" type="password" inputmode="numeric" autocomplete="off" placeholder="Staff PIN" required>
+      <label class="mute"><input type="checkbox" id="siRemember" checked> Remember on this device</label>
+      <button class="primary block">Sign in</button>
+    </form>
+    <div id="siErr" class="mute" style="color:var(--bad)"></div></div>`;
+  document.body.appendChild(back);
+  const close = () => back.remove();
+  back.onclick = e => { if (e.target === back) close(); };
+  $("siClose").onclick = e => { e.preventDefault(); close(); };
+  document.addEventListener("keydown", function esc(e) { if (e.key === "Escape") { close(); document.removeEventListener("keydown", esc); } });
+  $("siPin").focus();
+  $("siForm").onsubmit = async e => {
+    e.preventDefault();
+    const pin = $("siPin").value;
+    sessionStorage.setItem("bf_pin", pin);
+    try {
+      await api("POST", "/api/staff/login");
+      if ($("siRemember").checked) localStorage.setItem("bf_pin", pin);
+      location.href = dest;
+    } catch (err) {
+      sessionStorage.removeItem("bf_pin"); localStorage.removeItem("bf_pin");
+      $("siErr").textContent = err.status === 401 ? "That PIN isn't right. Ask the organiser for the team PIN." : err.message;
+      $("siPin").select();
+    }
+  };
+}
+
 // Headcount meter: returns HTML
 function meter(st) {
   const pct = Math.min(100, Math.round(st.headcount / st.capacity * 100));

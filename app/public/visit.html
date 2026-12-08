@@ -8,10 +8,12 @@
 </head>
 <body>
 <main class="wrap">
-  <header class="bar"><div><small>JAFlow</small><h1 id="ev">Mall event</h1></div><span class="mute" id="clock"></span></header>
+  <header class="bar"><div><small>JAFlow</small><h1 id="ev">Mall event</h1></div>
+    <div class="row"><span class="mute" id="clock"></span><a href="#" class="stafflink" onclick="staffSignIn();return false">Staff</a></div></header>
   <div class="card" id="crowd"></div>
   <div id="view"></div>
   <p class="mute" style="text-align:center">No name or phone number needed. Your ticket lives on this phone only.</p>
+  <p style="text-align:center;margin-top:18px"><a href="#" class="stafflink" onclick="staffSignIn();return false">Event team sign-in</a></p>
 </main>
 <script src="common.js"></script>
 <script src="qr.js"></script>
