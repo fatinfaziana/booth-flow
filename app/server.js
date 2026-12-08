@@ -428,4 +428,10 @@ server.listen(PORT, HOST, () => {
   if (S.hours.demo) console.log(`  Outside opening hours (${SET.open}–${SET.close}): running a 12-hour demo day from ${hhmm(S.hours.open)}.`);
   console.log(`  Visitors open /   ·   staff hub: /staff`);
   console.log(PIN_FROM_ENV ? "  Staff PIN: set by the STAFF_PIN setting." : HOSTED ? "  WARNING: no STAFF_PIN setting. Staff tools are LOCKED until you add STAFF_PIN in the host's environment settings." : `  Staff PIN: ${STAFF_PIN} (local demo fallback). On a public host, set a private STAFF_PIN.`);
+  // boot diagnostic: proves whether the host handed STAFF_PIN to this process, without printing the PIN
+  const raw = process.env.STAFF_PIN;
+  console.log(raw === undefined
+    ? "  [check] STAFF_PIN: not present in the environment"
+    : `  [check] STAFF_PIN: present, ${raw.length} characters${raw !== raw.trim() ? " (WARNING: leading/trailing whitespace)" : ""}, ${HOSTED ? "hosted" : "local"} mode`);
+  console.log(`  [check] build: ${process.env.RENDER_GIT_COMMIT ? process.env.RENDER_GIT_COMMIT.slice(0, 7) : "unknown"} · booted ${new Date().toISOString()}`);
 });
