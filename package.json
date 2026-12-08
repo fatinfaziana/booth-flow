@@ -1,0 +1,10 @@
+{
+  "name": "boothflow",
+  "private": true,
+  "description": "Ticket numbers, entry booking and live headcount for mall events",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "start": "node app/server.js",
+    "export-layout": "node tools/export-event.js"
+  }
+}

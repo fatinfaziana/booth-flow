@@ -1,0 +1,17 @@
+# Render blueprint: New + → Blueprint → pick this repo.
+# Render asks for STAFF_PIN when you create it; it is stored privately on Render, never in the code.
+services:
+  - type: web
+    name: boothflow
+    runtime: node
+    plan: free                      # free instances sleep when idle and forget tickets on restart; see docs/TEAM-GUIDE.md
+    buildCommand: echo "no build step"
+    startCommand: node app/server.js
+    healthCheckPath: /api/status
+    envVars:
+      - key: STAFF_PIN
+        sync: false                 # you type it in Render; it is not stored in this repo
+      - key: TZ
+        value: Asia/Kuala_Lumpur    # event hours and slot times in Malaysian time
+      - key: NODE_VERSION
+        value: "20"

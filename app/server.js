@@ -4,11 +4,15 @@
 "use strict";
 const http = require("http"), fs = require("fs"), path = require("path"), os = require("os"), crypto = require("crypto");
 
-const ROOT = __dirname, PUB = path.join(ROOT, "public"), DATA = path.join(ROOT, "data"), STATE_FILE = path.join(DATA, "state.json");
+// DATA_DIR lets a host point the saved state at a persistent disk
+const ROOT = __dirname, PUB = path.join(ROOT, "public"), DATA = process.env.DATA_DIR || path.join(ROOT, "data"), STATE_FILE = path.join(DATA, "state.json");
 const EVENT = JSON.parse(fs.readFileSync(path.join(ROOT, "event.json"), "utf8"));
 const SET = EVENT.settings;
 const PORT = +(process.env.PORT || SET.port || 8140);
 const HOST = process.env.HOST || "0.0.0.0";          // 0.0.0.0 so phones on the same Wi-Fi can reach it
+// the staff PIN comes from the host's private STAFF_PIN setting; the value in event.json is only a fallback for local demos
+const STAFF_PIN = String(process.env.STAFF_PIN || SET.staffPin);
+const PIN_FROM_ENV = !!process.env.STAFF_PIN;
 const MIN = 60000;
 const BOOTH = Object.fromEntries(EVENT.booths.map(b => [b.id, b]));
 // gates where staff check groups in and out; "office" = organiser correction, "auto" = stay limit reached
@@ -303,7 +307,7 @@ setInterval(() => { for (const res of clients) res.write(": ping\n\n"); }, 25000
 
 /* ---------------- HTTP ---------------- */
 function staffOk(req) {
-  const given = Buffer.from(String(req.headers["x-staff-pin"] || "")), want = Buffer.from(String(SET.staffPin));
+  const given = Buffer.from(String(req.headers["x-staff-pin"] || "")), want = Buffer.from(STAFF_PIN);
   return given.length === want.length && crypto.timingSafeEqual(given, want);
 }
 const staff = fn => (req, body, m) => { if (!staffOk(req)) fail(401, "Staff PIN needed."); return fn(req, body, m); };
@@ -358,8 +362,17 @@ const server = http.createServer(async (req, res) => {
       return send(res, 404, { error: "Not found." });
     }
     // static files from app/public; the 3D simulator is served from the project root at /simulator
-    let file = p === "/" ? path.join(PUB, "index.html") : p === "/simulator" ? path.join(ROOT, "..", "index.html") : path.join(PUB, path.normalize(p).replace(/^([/\\])+/, ""));
-    if (!file.startsWith(PUB) && file !== path.join(ROOT, "..", "index.html")) return send(res, 403, { error: "Forbidden." });
+    if (p === "/robots.txt") { res.writeHead(200, { "content-type": "text/plain" }); return res.end("User-agent: *\nDisallow: /\n"); }
+    // the 3D simulator is for the team only: browser sign-in with any user name and the staff PIN as password
+    if (p === "/simulator") {
+      const auth = String(req.headers.authorization || ""), pass = auth.startsWith("Basic ") ? Buffer.from(auth.slice(6), "base64").toString().split(":").slice(1).join(":") : "";
+      const a = Buffer.from(pass), b = Buffer.from(STAFF_PIN);
+      if (!(a.length === b.length && crypto.timingSafeEqual(a, b))) { res.writeHead(401, { "www-authenticate": 'Basic realm="BoothFlow team"', "content-type": "text/plain" }); return res.end("Team only."); }
+    }
+    // the public link opens the visitor page; the staff hub lives at /staff (not linked from any public page)
+    const SIM = path.join(ROOT, "..", "index.html");
+    let file = p === "/" ? path.join(PUB, "visit.html") : p === "/staff" ? path.join(PUB, "staff.html") : p === "/simulator" ? SIM : path.join(PUB, path.normalize(p).replace(/^([/\\])+/, ""));
+    if (!file.startsWith(PUB) && file !== SIM) return send(res, 403, { error: "Forbidden." });
     fs.readFile(file, (err, buf) => {
       if (err) { res.writeHead(404, { "content-type": "text/plain" }); return res.end("Not found"); }
       res.writeHead(200, { "content-type": MIME[path.extname(file)] || "application/octet-stream", "cache-control": "no-cache" }); res.end(buf);
@@ -374,5 +387,6 @@ server.listen(PORT, HOST, () => {
   console.log(`  This computer:  http://localhost:${PORT}`);
   for (const u of lanUrls()) console.log(`  Phones on the same Wi-Fi:  ${u}`);
   if (S.hours.demo) console.log(`  Outside opening hours (${SET.open}–${SET.close}): running a 12-hour demo day from ${hhmm(S.hours.open)}.`);
-  console.log(`  Staff PIN (gate, booth, organiser pages): ${SET.staffPin}  · change it in app/event.json`);
+  console.log(`  Visitors open /   ·   staff hub: /staff`);
+  console.log(PIN_FROM_ENV ? "  Staff PIN: set by the STAFF_PIN setting." : `  Staff PIN: ${STAFF_PIN} (local demo fallback). On a public host, set a private STAFF_PIN.`);
 });

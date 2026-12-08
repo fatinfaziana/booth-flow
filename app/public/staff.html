@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Staff · BoothFlow</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="wrap">
+  <header class="bar"><div><small>BoothFlow · team only</small><h1 id="ev">Staff hub</h1></div></header>
+  <div class="card" id="crowd"></div>
+  <div class="card"><h2>Visitor link</h2><p class="mute">The only link to share publicly (QR posters at the mall entrances and event gates):</p>
+    <div id="link" style="font-weight:700;word-break:break-all"></div></div>
+  <div class="card"><h2>Staff tools</h2><div class="grid" style="grid-template-columns:1fr 1fr">
+    <a href="gate.html"><button class="block">Gate</button></a><a href="booth.html"><button class="block">Booth</button></a>
+    <a href="dashboard.html"><button class="block">Organiser</button></a><a href="/simulator"><button class="block">3D simulator</button></a></div>
+    <p class="mute">Staff pages ask for the staff PIN. The simulator asks for a sign-in: any name, with the staff PIN as the password.</p></div>
+</main>
+<script src="common.js"></script>
+<script>
+live(async () => {
+  const [c, st] = await Promise.all([api("GET", "/api/config"), api("GET", "/api/status")]);
+  $("ev").textContent = c.name + " · staff"; $("crowd").innerHTML = meter(st);
+  const links = [location.origin + "/", ...c.lanUrls.map(u => u + "/")].filter((u, i, a) => a.indexOf(u) === i);
+  $("link").innerHTML = links.map(esc).join("<br>");
+});
+</script>
+</body>
+</html>
