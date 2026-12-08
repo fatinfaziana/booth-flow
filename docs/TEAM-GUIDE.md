@@ -106,7 +106,7 @@ GitHub stores the code; Render runs the server and gives the public link. The re
 1. Sign in at render.com (or create an account) and connect your GitHub account, allowing access to this private repo.
 2. **New + → Blueprint**, choose this repo, and confirm.
 3. When Render asks for **STAFF_PIN**, type a new PIN that only the team knows (not `2468`). It's stored privately on Render.
-4. When it's live, Render shows the address, e.g. `https://jaflow.onrender.com`. That address is the **public visitor link**. The staff hub is the same address plus `/staff`.
+4. When it's live, Render shows the address, `https://jaflow.onrender.com`. That address is the **public visitor link**. The staff hub is the same address plus `/staff`.
 
 Things to know:
 - Time zone is set to `Asia/Kuala_Lumpur`, so opening hours and slots are in Malaysian time.
