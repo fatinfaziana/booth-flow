@@ -75,7 +75,8 @@
       "x": -24,
       "z": 10.7,
       "w": 2.5,
-      "d": 3
+      "d": 3,
+      "vendor": "Kopi & Co."
     },
     {
       "id": "BV2",
@@ -83,7 +84,8 @@
       "x": -18,
       "z": 10.7,
       "w": 2.5,
-      "d": 3
+      "d": 3,
+      "vendor": "Teh Tarik Corner"
     },
     {
       "id": "BV3",
@@ -91,7 +93,8 @@
       "x": -24,
       "z": 3.9,
       "w": 2.5,
-      "d": 3
+      "d": 3,
+      "vendor": "Juice Lab"
     },
     {
       "id": "BV4",
@@ -99,7 +102,8 @@
       "x": -18,
       "z": 3.9,
       "w": 2.5,
-      "d": 3
+      "d": 3,
+      "vendor": "Cold Brew Bar"
     },
     {
       "id": "FA1",
@@ -107,7 +111,8 @@
       "x": -24,
       "z": -2.9,
       "w": 2.5,
-      "d": 3
+      "d": 3,
+      "vendor": "Tote & Thread"
     },
     {
       "id": "FA2",
@@ -115,7 +120,8 @@
       "x": -18,
       "z": -2.9,
       "w": 2.5,
-      "d": 3
+      "d": 3,
+      "vendor": "Linen Loft"
     },
     {
       "id": "FA3",
@@ -123,7 +129,8 @@
       "x": -24,
       "z": -6.3,
       "w": 2.5,
-      "d": 3
+      "d": 3,
+      "vendor": "Batik Bloom"
     },
     {
       "id": "FA4",
@@ -131,7 +138,8 @@
       "x": -18,
       "z": -6.3,
       "w": 2.5,
-      "d": 3
+      "d": 3,
+      "vendor": "Denim Days"
     },
     {
       "id": "FA5",
@@ -139,7 +147,8 @@
       "x": -24,
       "z": -9.7,
       "w": 2.5,
-      "d": 3
+      "d": 3,
+      "vendor": "Raya Ready"
     },
     {
       "id": "FA6",
@@ -147,7 +156,8 @@
       "x": -18,
       "z": -9.7,
       "w": 2.5,
-      "d": 3
+      "d": 3,
+      "vendor": "Scarf Studio"
     },
     {
       "id": "BS1",
@@ -155,7 +165,8 @@
       "x": -15.5,
       "z": -9.7,
       "w": 2.5,
-      "d": 3
+      "d": 3,
+      "vendor": "Glow Lab"
     },
     {
       "id": "BS2",
@@ -163,7 +174,8 @@
       "x": -9.5,
       "z": -9.7,
       "w": 2.5,
-      "d": 3
+      "d": 3,
+      "vendor": "Serum Society"
     },
     {
       "id": "BS3",
@@ -171,7 +183,8 @@
       "x": -15.5,
       "z": -6.3,
       "w": 2.5,
-      "d": 3
+      "d": 3,
+      "vendor": "Mask Bar"
     },
     {
       "id": "BS4",
@@ -179,7 +192,8 @@
       "x": -9.5,
       "z": -6.3,
       "w": 2.5,
-      "d": 3
+      "d": 3,
+      "vendor": "Spa Ritual"
     },
     {
       "id": "BS5",
@@ -187,7 +201,8 @@
       "x": -15.5,
       "z": -2.9,
       "w": 2.5,
-      "d": 3
+      "d": 3,
+      "vendor": "Clean Slate"
     },
     {
       "id": "BS6",
@@ -195,7 +210,8 @@
       "x": -9.5,
       "z": -2.9,
       "w": 2.5,
-      "d": 3
+      "d": 3,
+      "vendor": "Lip Lab"
     },
     {
       "id": "KT1",
@@ -203,7 +219,8 @@
       "x": -15.5,
       "z": 3.9,
       "w": 2.5,
-      "d": 3
+      "d": 3,
+      "vendor": "Toy Chest"
     },
     {
       "id": "KT2",
@@ -211,7 +228,8 @@
       "x": -9.5,
       "z": 3.9,
       "w": 2.5,
-      "d": 3
+      "d": 3,
+      "vendor": "Brick & Build"
     },
     {
       "id": "KT3",
@@ -219,7 +237,8 @@
       "x": -15.5,
       "z": 10.7,
       "w": 2.5,
-      "d": 3
+      "d": 3,
+      "vendor": "Sticker Shop"
     },
     {
       "id": "KT4",
@@ -227,7 +246,8 @@
       "x": -9.5,
       "z": 10.7,
       "w": 2.5,
-      "d": 3
+      "d": 3,
+      "vendor": "Plush Corner"
     },
     {
       "id": "HG1",
@@ -235,7 +255,8 @@
       "x": -7,
       "z": 10.7,
       "w": 2.5,
-      "d": 3
+      "d": 3,
+      "vendor": "Weave Works"
     },
     {
       "id": "HG2",
@@ -243,7 +264,8 @@
       "x": -1,
       "z": 10.7,
       "w": 2.5,
-      "d": 3
+      "d": 3,
+      "vendor": "Candle House"
     },
     {
       "id": "HG3",
@@ -251,7 +273,8 @@
       "x": -7,
       "z": 7.3,
       "w": 2.5,
-      "d": 3
+      "d": 3,
+      "vendor": "Gift Wrap Co."
     },
     {
       "id": "HG4",
@@ -259,7 +282,8 @@
       "x": -1,
       "z": 7.3,
       "w": 2.5,
-      "d": 3
+      "d": 3,
+      "vendor": "Clay & Co."
     },
     {
       "id": "HL1",
@@ -267,7 +291,8 @@
       "x": -7,
       "z": 3.9,
       "w": 2.5,
-      "d": 3
+      "d": 3,
+      "vendor": "Mug Life"
     },
     {
       "id": "HL2",
@@ -275,7 +300,8 @@
       "x": -1,
       "z": 3.9,
       "w": 2.5,
-      "d": 3
+      "d": 3,
+      "vendor": "Home Linen"
     },
     {
       "id": "GA1",
@@ -283,7 +309,8 @@
       "x": -7,
       "z": -2.9,
       "w": 2.5,
-      "d": 3
+      "d": 3,
+      "vendor": "Case Studio"
     },
     {
       "id": "GA2",
@@ -291,7 +318,8 @@
       "x": -1,
       "z": -2.9,
       "w": 2.5,
-      "d": 3
+      "d": 3,
+      "vendor": "Cable Guy"
     },
     {
       "id": "GA3",
@@ -299,7 +327,8 @@
       "x": -7,
       "z": -6.3,
       "w": 2.5,
-      "d": 3
+      "d": 3,
+      "vendor": "Power Point"
     },
     {
       "id": "GA4",
@@ -307,7 +336,8 @@
       "x": -1,
       "z": -6.3,
       "w": 2.5,
-      "d": 3
+      "d": 3,
+      "vendor": "Gadget Fix"
     },
     {
       "id": "GA5",
@@ -315,7 +345,8 @@
       "x": -7,
       "z": -9.7,
       "w": 2.5,
-      "d": 3
+      "d": 3,
+      "vendor": "Audio Bay"
     },
     {
       "id": "GA6",
@@ -323,7 +354,8 @@
       "x": -1,
       "z": -9.7,
       "w": 2.5,
-      "d": 3
+      "d": 3,
+      "vendor": "Screen Guard"
     },
     {
       "id": "FS1",
@@ -331,7 +363,8 @@
       "x": 1.5,
       "z": -9.7,
       "w": 2.5,
-      "d": 3
+      "d": 3,
+      "vendor": "Satay Street"
     },
     {
       "id": "FS2",
@@ -339,7 +372,8 @@
       "x": 7.5,
       "z": -9.7,
       "w": 2.5,
-      "d": 3
+      "d": 3,
+      "vendor": "Nasi Corner"
     },
     {
       "id": "FS3",
@@ -347,7 +381,8 @@
       "x": 1.5,
       "z": -2.9,
       "w": 2.5,
-      "d": 3
+      "d": 3,
+      "vendor": "Iced Tea Bar"
     },
     {
       "id": "FS4",
@@ -355,7 +390,8 @@
       "x": 7.5,
       "z": -2.9,
       "w": 2.5,
-      "d": 3
+      "d": 3,
+      "vendor": "Kuih Kitchen"
     },
     {
       "id": "FS5",
@@ -363,7 +399,8 @@
       "x": 1.5,
       "z": 3.9,
       "w": 2.5,
-      "d": 3
+      "d": 3,
+      "vendor": "Roti Canai"
     },
     {
       "id": "FS6",
@@ -371,7 +408,8 @@
       "x": 7.5,
       "z": 3.9,
       "w": 2.5,
-      "d": 3
+      "d": 3,
+      "vendor": "Fried & Crispy"
     },
     {
       "id": "FS7",
@@ -379,7 +417,8 @@
       "x": 1.5,
       "z": 10.7,
       "w": 2.5,
-      "d": 3
+      "d": 3,
+      "vendor": "Dessert Bar"
     },
     {
       "id": "FS8",
@@ -387,48 +426,49 @@
       "x": 7.5,
       "z": 10.7,
       "w": 2.5,
-      "d": 3
+      "d": 3,
+      "vendor": "Popcorn Cart"
     }
   ],
   "gates": [
     {
       "id": "E1",
-      "name": "Entry 1 \u00b7 main corridor",
+      "name": "Entry 1 · main corridor",
       "kind": "entry",
       "x": -21,
       "z": 17
     },
     {
       "id": "E2",
-      "name": "Entry 2 \u00b7 escalator side",
+      "name": "Entry 2 · escalator side",
       "kind": "entry",
       "x": -26,
       "z": -13
     },
     {
       "id": "E3",
-      "name": "Entry 3 \u00b7 food court",
+      "name": "Entry 3 · food court",
       "kind": "entry",
       "x": 23.5,
       "z": 17
     },
     {
       "id": "X1",
-      "name": "Exit 1 \u00b7 main corridor",
+      "name": "Exit 1 · main corridor",
       "kind": "exit",
       "x": 16,
       "z": 17
     },
     {
       "id": "X2",
-      "name": "Exit 2 \u00b7 car park lifts & toilets",
+      "name": "Exit 2 · car park lifts & toilets",
       "kind": "exit",
       "x": 0,
       "z": -17
     },
     {
       "id": "X3",
-      "name": "Exit 3 \u00b7 main corridor",
+      "name": "Exit 3 · main corridor",
       "kind": "exit",
       "x": -8.25,
       "z": 17
@@ -541,7 +581,7 @@
     ],
     "rooms": [
       {
-        "n": "Toilets \u00b7 surau",
+        "n": "Toilets · surau",
         "x0": -10,
         "x1": 8,
         "z0": -31,

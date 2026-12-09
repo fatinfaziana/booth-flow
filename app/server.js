@@ -281,9 +281,12 @@ const SAMPLE_STOCK = {
   GA: [["Phone case", 40, 25], ["Cable, 2 m", 30, 9], ["Power bank", 14, 3]],
   FS: [["Chicken skewer", 80, 52], ["Nasi lemak", 60, 18], ["Iced tea", 100, 71]],
 };
-// A demo stock sheet, so the visitor page is not empty on a fresh deploy. Only ever written when the
-// organiser asks for it, so real vendor counts are never invented on their behalf.
+// A demo stock sheet, so the visitor page is not empty on a fresh deploy. It is loaded once on boot and
+// only ever fills stalls that have no real count, so a vendor's own numbers are never overwritten by it.
+// While a stall still carries the demo sheet it is labelled as a sample on both pages, so nobody mistakes
+// a made-up figure for a real shelf.
 function sampleStock() {
+  let filled = 0;
   for (const b of EVENT.booths) {
     const st = S.booths[b.id];
     if (st.stock && !st.stock.sample) continue;   // a vendor has real counts here: leave them alone
@@ -291,7 +294,9 @@ function sampleStock() {
     const list = SAMPLE_STOCK[code] || [["Item", 30, 15]];
     const now = Date.now();
     st.stock = { updatedAt: now, sample: true, items: list.map(([name, total, left], i) => ({ id: "p" + (i + 1), name, total, left, unit: "pcs", updatedAt: now })) };
+    filled++;
   }
+  return filled;
 }
 const stockItems = st => (st.stock && Array.isArray(st.stock.items) ? st.stock.items : []);
 const findItem = (st, pid) => stockItems(st).find(i => i.id === pid) || fail(404, "No such product at this stall.");
@@ -365,7 +370,7 @@ function boothStockView(id) {
     : items.every(i => i.status === "out") ? "out"
     : items.some(i => i.status === "out") ? "partial"
     : items.some(i => i.status === "low") ? "low" : "ok";
-  return { booth: id, category: b.category, categoryName: cat.name, color: cat.color, open: st.open,
+  return { booth: id, vendor: b.vendor || id, category: b.category, categoryName: cat.name, categoryCode: cat.code, color: cat.color, open: st.open,
     tracked: items.length > 0, items, count: items.length,
     total: items.reduce((t, i) => t + i.total, 0), left: items.reduce((t, i) => t + i.left, 0),
     outCount: items.filter(i => i.status === "out").length, lowCount: items.filter(i => i.status === "low").length,
@@ -378,7 +383,8 @@ function inventoryView() {
   return { rows, tracked: rows.length, totalBooths: EVENT.booths.length,
     skuCount: items.length, totalLeft: items.reduce((t, i) => t + i.left, 0),
     outCount: items.filter(i => i.status === "out").length, lowCount: items.filter(i => i.status === "low").length,
-    outStalls: rows.filter(r => r.status === "out").length, updatedAt: Date.now(), version: S.version };
+    outStalls: rows.filter(r => r.status === "out").length, sampleStalls: rows.filter(r => r.sample).length,
+    updatedAt: Date.now(), version: S.version };
 }
 
 /* ---------------- views ---------------- */
@@ -645,4 +651,10 @@ server.listen(PORT, HOST, () => {
   // A hosted instance without a persistent disk forgets the whole day on every restart or deploy.
   if (HOSTED && !process.env.DATA_DIR) console.log("  NOTE: no DATA_DIR set. Tickets are saved inside the container and will be LOST on the next restart or deploy. See render.yaml for the disk setup.");
   else console.log(`  Data file: ${STATE_FILE}`);
+  // Demo stock, so the visitor shelf is never an empty page. Real vendor counts are never touched: this
+  // only fills stalls that have none. Set DEMO_STOCK=0 in the host's environment to turn it off.
+  if (process.env.DEMO_STOCK !== "0") {
+    const n = sampleStock();
+    if (n) { S.version++; save(); console.log(`  Demo stock: filled ${n} stalls with sample products (set DEMO_STOCK=0 to turn this off).`); }
+  }
 });

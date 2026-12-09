@@ -27,7 +27,7 @@ async function call(method, url, body, headers = H) {
 
 async function main() {
   const child = spawn(process.execPath, [path.join(ROOT, "app", "server.js")], {
-    env: { ...process.env, PORT: String(PORT), STAFF_PIN: PIN, DATA_DIR: DATA, REQUIRE_STAFF_PIN: "1", TZ: "Asia/Kuala_Lumpur" },
+    env: { ...process.env, PORT: String(PORT), STAFF_PIN: PIN, DATA_DIR: DATA, REQUIRE_STAFF_PIN: "1", TZ: "Asia/Kuala_Lumpur", DEMO_STOCK: "0" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let log = "";
@@ -170,7 +170,7 @@ async function main() {
     child.kill("SIGTERM");
     await new Promise(r => setTimeout(r, 400));
     const child2 = spawn(process.execPath, [path.join(ROOT, "app", "server.js")], {
-      env: { ...process.env, PORT: String(PORT), STAFF_PIN: PIN, DATA_DIR: DATA, REQUIRE_STAFF_PIN: "1", TZ: "Asia/Kuala_Lumpur" },
+      env: { ...process.env, PORT: String(PORT), STAFF_PIN: PIN, DATA_DIR: DATA, REQUIRE_STAFF_PIN: "1", TZ: "Asia/Kuala_Lumpur", DEMO_STOCK: "0" },
       stdio: "ignore",
     });
     for (let i = 0; i < 100; i++) {

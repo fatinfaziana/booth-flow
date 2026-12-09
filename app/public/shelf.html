@@ -8,15 +8,16 @@
 <style>
   .shelf-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
   .q{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
-  .q input{flex:1;min-width:170px}
-  .q button{padding:9px 14px}
+  .q input{flex:1;min-width:150px}
+  .q select{max-width:100%;flex:1;min-width:150px;padding:9px 10px;font-weight:600}
   .grp{margin-bottom:14px}
   .grp h3{font-size:13px;margin:0 0 6px;color:var(--mute);font-weight:600;letter-spacing:.3px;text-transform:uppercase;display:flex;align-items:center;gap:6px}
   .stall{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px}
   .stall.off{opacity:.62}
   .stall .top{display:flex;justify-content:space-between;align-items:center;gap:10px;padding-bottom:6px}
-  .stall .top b{font-size:14px}
-  .stall .top .sub{color:var(--mute);font-size:12px;margin-top:1px}
+  .stall .top .vn{font-size:15px;font-weight:700;line-height:1.2}
+  .stall .top .sub{color:var(--mute);font-size:12px;margin-top:2px}
+  .sample{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.3px;text-transform:uppercase;padding:1px 6px;border-radius:4px;background:color-mix(in srgb,var(--mute) 20%,transparent);color:var(--mute);margin-left:6px;vertical-align:1px}
   .sku{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:7px 0;border-top:1px solid var(--line)}
   .sku .nm{font-size:14px}
   .sku .ct{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;min-width:74px}
@@ -54,8 +55,8 @@
 
   <div class="card">
     <div class="q">
-      <input id="find" type="search" placeholder="Find a product or a stall" oninput="paint()" autocomplete="off">
-      <button onclick="document.getElementById('find').value='';paint()">Clear</button>
+      <select id="vendor" onchange="setVendor(this.value)"></select>
+      <input id="find" type="search" placeholder="Find a product or a vendor" oninput="paint()" autocomplete="off">
     </div>
     <div class="tabs" id="tabs"></div>
     <div id="list"></div>
@@ -63,6 +64,7 @@
       <span><i style="background:var(--good)"></i>In stock</span>
       <span><i style="background:var(--warn)"></i>Running low</span>
       <span><i style="background:var(--bad)"></i>Sold out</span>
+      <span><i style="background:var(--mute)"></i>Sample figures</span>
     </div>
   </div>
 
@@ -71,7 +73,7 @@
 </main>
 <script src="common.js"></script>
 <script>
-let INV = null, CAT = null, tab = -1, firstPaint = true;
+let INV = null, CAT = null, tab = -1, vendor = "", firstPaint = true;
 
 // A count nobody has touched in a while is worse than no count: it reads as fact when it is a memory.
 // Twenty minutes is the point where a busy stall has likely sold a few more than its last update said.
@@ -91,10 +93,23 @@ async function refresh() {
   INV = await api("GET", "/api/inventory");
   $("clock").textContent = hhmm(Date.now());
   paintSummary();
+  paintVendors();
   paintTabs();
   paint();
   if (firstPaint) { firstPaint = false; keepTab(); }
 }
+
+// One vendor, picked by name, in the order the shopper would meet them: by category, then by stall.
+// The list only carries vendors that are actually reporting stock, so it never offers an empty page.
+function paintVendors() {
+  const sel = $("vendor");
+  const opts = INV.rows.slice().sort((a, b) => a.category - b.category || a.booth.localeCompare(b.booth));
+  const keep = vendor;
+  sel.innerHTML = `<option value="">All vendors (${opts.length})</option>` +
+    opts.map(r => `<option value="${r.booth}">${esc(r.vendor)} — ${esc(r.categoryName)}${r.sample ? " (sample)" : ""}</option>`).join("");
+  if (keep && opts.some(r => r.booth === keep)) sel.value = keep; else vendor = "";
+}
+function setVendor(id) { vendor = id || ""; paint(); }
 
 function paintSummary() {
   const n = INV.tracked, skus = INV.skuCount || 0;
@@ -107,7 +122,8 @@ function paintSummary() {
     ? `Every product is still in stock at all ${n} stalls.`
     : `${skus - out - low} of ${skus} products in stock${low ? `, ${low} running low` : ""}${out ? `, ${out} sold out` : ""}.`;
   $("summary").innerHTML = `<div class="shelf-head"><h2 style="margin:0">${esc(line)}</h2><span class="mute">${hhmm(INV.updatedAt)}</span></div>
-    <p class="mute" style="margin:6px 0 0">${skus} products across ${n} of ${INV.totalBooths} stalls. Tap a category, or search for what you came for.</p>`;
+    <p class="mute" style="margin:6px 0 0">${skus} products across ${n} of ${INV.totalBooths} vendors. Tap a category, pick a vendor, or search for what you came for.</p>`
+    + (INV.sampleStalls ? `<p class="mute" style="margin:6px 0 0"><b>${INV.sampleStalls} of ${n} stalls are showing sample figures</b> while their vendor sets up — treat those counts as an example, not a promise.</p>` : "");
 }
 
 function paintTabs() {
@@ -140,7 +156,8 @@ function skuHTML(i) {
 function stallHTML(r) {
   return `<div class="stall ${r.open ? "" : "off"}">
     <div class="top">
-      <div><b>Stall ${esc(r.booth)}</b><div class="sub">${r.count} product${r.count === 1 ? "" : "s"}${r.open ? "" : " · closed right now"}</div></div>
+      <div><div class="vn">${esc(r.vendor)}${r.sample ? '<span class="sample">Sample</span>' : ""}</div>
+        <div class="sub">Stall ${esc(r.booth)} · ${r.count} product${r.count === 1 ? "" : "s"}${r.open ? "" : " · closed right now"}</div></div>
       <span class="pill ${r.status}">${word(r.status)}</span>
     </div>
     ${r.items.map(skuHTML).join("")}
@@ -152,11 +169,13 @@ function paint() {
   if (!INV) return;
   const q = ($("find").value || "").trim().toLowerCase();
   let rows = INV.rows.filter(r => tab === -1 || r.category === tab);
-  // Searching matches a stall or any of its products. The whole stall is kept when one product matches,
-  // because "the large tote is sold out, the small one isn't" is the answer the shopper actually needs.
-  if (q) rows = rows.filter(r => r.booth.toLowerCase().includes(q) || r.categoryName.toLowerCase().includes(q) || r.items.some(i => i.name.toLowerCase().includes(q)));
+  if (vendor) rows = rows.filter(r => r.booth === vendor);
+  // Searching matches a vendor, its stall, or any of its products. The whole stall is kept when one
+  // product matches, because "the large tote is sold out, the small one isn't" is the answer they need.
+  if (q) rows = rows.filter(r => r.booth.toLowerCase().includes(q) || r.vendor.toLowerCase().includes(q)
+    || r.categoryName.toLowerCase().includes(q) || r.items.some(i => i.name.toLowerCase().includes(q)));
   if (!INV.rows.length) { $("list").innerHTML = `<div class="empty">Nothing to show yet. Check back once vendors start updating.</div>`; return; }
-  if (!rows.length) { $("list").innerHTML = `<div class="empty">Nothing matches “${esc(q)}”. Try a shorter word, or tap All.</div>`; return; }
+  if (!rows.length) { $("list").innerHTML = `<div class="empty">Nothing matches “${esc(q || vendor)}”. Try a shorter word, or pick All vendors.</div>`; return; }
   const rank = r => (r.status === "ok" ? 0 : r.status === "low" || r.status === "partial" ? 1 : 2);
   const byCat = {};
   for (const r of rows) (byCat[r.category] = byCat[r.category] || []).push(r);
@@ -168,9 +187,13 @@ function paint() {
 }
 
 // Deep link: shelf.html?cat=2 opens straight on that category, which is what a booth QR poster should point at.
+// shelf.html?vendor=FA1 does the same for one stall, so a vendor can print their own code.
 function keepTab() {
-  const p = new URLSearchParams(location.search).get("cat");
+  const q = new URLSearchParams(location.search);
+  const p = q.get("cat");
   if (p !== null && p !== "" && CAT && CAT.categories[+p]) setTab(+p);
+  const v = q.get("vendor");
+  if (v && INV && INV.rows.some(r => r.booth === v)) setVendor(v);
 }
 
 live(refresh);

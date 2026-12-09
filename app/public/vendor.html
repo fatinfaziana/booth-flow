@@ -12,6 +12,7 @@
   .vrow .sub{color:var(--mute);font-size:12px;margin-top:2px}
   .vrow .ctl{display:flex;gap:6px;align-items:center;white-space:nowrap}
   .vrow.gone .nm{opacity:.55}
+  .sample{font-size:10px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;padding:2px 6px;border-radius:999px;margin-left:6px;vertical-align:1px;background:color-mix(in srgb,var(--warn) 20%,transparent);color:var(--warn)}
   .pill{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;letter-spacing:.3px;text-transform:uppercase}
   .pill.ok{background:color-mix(in srgb,var(--good) 16%,transparent);color:var(--good)}
   .pill.low{background:color-mix(in srgb,var(--warn) 20%,transparent);color:var(--warn)}
@@ -67,7 +68,7 @@ async function refresh() {
   if (!CAT) CAT = await api("GET", "/api/config");
   INV = await api("GET", "/api/inventory");
   const sel = $("booth");
-  if (!sel.options.length) sel.innerHTML = CAT.booths.map(b => `<option value="${b.id}">${b.id} · ${esc(CAT.categories[b.category].name)}</option>`).join("");
+  if (!sel.options.length) sel.innerHTML = CAT.booths.map(b => `<option value="${b.id}">${esc(b.vendor || b.id)} · ${esc(CAT.categories[b.category].name)} (${b.id})</option>`).join("");
   me = sel.value || (CAT.booths[0] && CAT.booths[0].id);
   $("clock").textContent = hhmm(Date.now());
   paintEditor();
@@ -93,7 +94,7 @@ function skuEditor(i) {
 function paintEditor() {
   const r = INV.rows.find(x => x.booth === me);
   const cat = CAT.categories[(CAT.booths.find(b => b.id === me) || {}).category];
-  const head = `<h2>Stall ${esc(me)} · ${esc(cat ? cat.name : "")}</h2>`;
+  const head = `<h2>${esc(r ? r.vendor : (CAT.booths.find(b => b.id === me) || {}).vendor || me)} · ${esc(cat ? cat.name : "")}</h2><div class="mute" style="margin:-4px 0 8px">Stall ${esc(me)}</div>`;
   const add = `<div class="add">
       <div class="mute" style="margin-bottom:6px">Add a product</div>
       <div class="field"><label>Product</label><input id="nName" placeholder="e.g. Tote bag, large"></div>
@@ -117,9 +118,9 @@ function paintAll() {
   $("all").innerHTML = CAT.booths.map(b => {
     const r = INV.rows.find(x => x.booth === b.id);
     const name = CAT.categories[b.category].name;
-    const detail = r ? `${r.count} product${r.count === 1 ? "" : "s"} · ${r.left} of ${r.total} left` : "not tracking";
+    const detail = r ? `${b.id} · ${name} · ${r.count} product${r.count === 1 ? "" : "s"} · ${r.left} of ${r.total} left` : `${b.id} · ${name} · not tracking`;
     return `<div class="vrow ${r && r.status === "out" ? "gone" : ""}">
-      <div class="grow"><div class="nm">${esc(b.id)} · ${esc(name)}</div><div class="sub">${esc(detail)}</div></div>
+      <div class="grow"><div class="nm">${esc(b.vendor || b.id)}${r && r.sample ? '<span class="sample">Sample</span>' : ""}</div><div class="sub">${esc(detail)}</div></div>
       <div class="ctl"><span class="pill ${r ? r.status : "untracked"}">${r ? word(r.status) : "—"}</span>
         <a href="#" class="mute" onclick="pick('${b.id}');return false">edit</a></div>
     </div>`;
