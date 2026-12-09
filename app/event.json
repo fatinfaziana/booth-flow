@@ -12,7 +12,6 @@
     "maxActiveBookings": 2,
     "maxGroupSize": 6,
     "maxStayMinutes": 180,
-    "staffPin": "NXT08",
     "port": 8140
   },
   "hall": {

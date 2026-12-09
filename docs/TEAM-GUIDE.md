@@ -4,7 +4,7 @@ For the team only. The public README shows just the visitor link.
 
 **Team JAFlow:** Jin Chun, Aqil and Fatin. The name is our initials (J, A, F) + flow.
 
-**Team access:** all three of us manage visitor flow and space with the same organiser PIN, set in `app/event.json` (`staffPin`) in this private repo. To change it, edit that value and push; Render redeploys by itself. (A `STAFF_PIN` setting on Render, if ever added, overrides the file.) Share the PIN only in our private team chat. Organisers sign in at **https://jaflow.onrender.com/organiser**, or tap **Staff** / **Event team sign-in** on the visitor page. Eight wrong PINs from one device lock that device out for 15 minutes. To see or change the setup on GitHub or Render, the repo owner invites the others: GitHub repo → Settings → Collaborators, and Render workspace → Settings → Members.
+**Team access:** all three of us manage visitor flow and space with the same organiser PIN. The PIN lives **only** in the `STAFF_PIN` environment variable on Render, never in this repo. To change it: Render → the `jaflow-ej2b` service → Environment → edit `STAFF_PIN` → save (it redeploys). Everyone must sign in again with the new PIN. Share it only in our private team chat. PINs are compared ignoring case and surrounding spaces. Organisers sign in at **https://jaflow-ej2b.onrender.com/organiser**, or tap **Staff** / **Event team sign-in** on the visitor page. Eight wrong PINs from one device lock that device out for 15 minutes. To see or change the setup on GitHub or Render, the repo owner invites the others: GitHub repo → Settings → Collaborators, and Render workspace → Settings → Members.
 
 
 A 3D simulator of a mall event: **40 vendor booths in 8 categories** in a 52 × 34 m atrium. The front opens onto the main mall corridor, the side corridor has an escalator and lift lobby, and the back leads to the car park lifts and toilets. It runs one day of visitors through two layouts at the same time, with the same hall, booths, visitors, shopping lists and service times:
@@ -63,7 +63,7 @@ A working system for the event, with no installs (needs Node 18+). Start it from
 
     node app/server.js
 
-It prints a link for this computer and one for phones on the same Wi-Fi. Turn that one into a QR code for posters at the mall entrances and the event gates. On your own laptop the staff PIN falls back to `2468` from `app/event.json`. On a public host it **must** come from the private `STAFF_PIN` setting (see Going live).
+It prints a link for this computer and one for phones on the same Wi-Fi. Turn that one into a QR code for posters at the mall entrances and the event gates. On your own laptop you can set `STAFF_PIN=... node app/server.js`; without it the local fallback PIN in `app/event.json` is used. On a public host it **must** come from the private `STAFF_PIN` setting (see Going live).
 
 | Page | Who | What it does |
 |---|---|---|
@@ -71,7 +71,7 @@ It prints a link for this computer and one for phones on the same Wi-Fi. Turn th
 | `/gate.html` | Gate staff | Set the phone to its exact gate (Entry 1/2/3, Exit 1/2/3). Scan the visitor's QR code with the phone's normal camera app and tap the link: the ticket opens with one button, **Check in · let 3 people through** or **Check out · 3 people leaving**. Typing the number also works. Entry gates can also **issue a ticket on the spot** for visitors without a phone. |
 | `/booth.html` | Booth staff | **Call next**, **They're here**, **Done**, **No-show**; open or close the booth. |
 | `/dashboard.html` | Organiser | **Control centre.** A live layout map: click any gate to see its in/out counts, open or close it, check tickets in or out or issue one; click any booth to call next, mark served or no-show, or open or close it. **Pause entry** button and floor limit at the top. Tabs for entries & exits (flow by gate and hour, in − out = on-floor check, a searchable register of every ticket's entry and exit gate and time), booths, slots & waiting list, and activity. Signing in here also opens the 3D layout without a second password. |
-| `/staff` | Team | Staff hub: the visitor link to share and links to every staff tool. Not linked from any public page. |
+| `/staff` | Team | Staff hub: the visitor link to share and links to every staff tool. |
 | `/simulator` | Team | The 3D simulator. The browser asks for a sign-in: any name, with the staff PIN as the password. |
 
 **How the headcount works: management's responsibility, not the visitor's**
@@ -106,7 +106,7 @@ GitHub stores the code; Render runs the server and gives the public link. The re
 1. Sign in at render.com (or create an account) and connect your GitHub account, allowing access to this private repo.
 2. **New + → Blueprint**, choose this repo, and confirm.
 3. When Render asks for **STAFF_PIN**, type a new PIN that only the team knows (not `2468`). It's stored privately on Render.
-4. When it's live, Render shows the address, `https://jaflow.onrender.com`. That address is the **public visitor link**. The staff hub is the same address plus `/staff`.
+4. When it's live, Render shows the address, `https://jaflow-ej2b.onrender.com`. That address is the **only link you share**: visitors get tickets, the team taps **Staff** to sign in. The staff hub is the same address plus `/staff`.
 
 Things to know:
 - Time zone is set to `Asia/Kuala_Lumpur`, so opening hours and slots are in Malaysian time.

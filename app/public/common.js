@@ -35,6 +35,35 @@ function signOut() { sessionStorage.removeItem("bf_pin"); localStorage.removeIte
 // Already signed in on this device?
 function staffPin() { return sessionStorage.getItem("bf_pin") || localStorage.getItem("bf_pin"); }
 
+// One PIN sheet for the whole app. Two different bugs already had to be fixed twice because
+// staffSignIn and staffGate each had their own copy of this markup; they share it now.
+function pinSheet({ title, note, rememberLabel, submit, mount }) {
+  const host = document.createElement("div");
+  host.className = mount === "sheet" ? "sheet" : "card login";
+  host.innerHTML = `${mount === "sheet"
+    ? `<div class="row" style="justify-content:space-between"><h2 id="pinTitle" style="margin:0">${title}</h2><a href="#" id="pinClose" class="mute" aria-label="Close">Close</a></div>`
+    : `<h2 id="pinTitle">${title}</h2>`}
+    <p class="mute">${note}</p>
+    <form id="pinForm" class="grid">
+      <div class="pinwrap">
+        <input id="pin" type="password" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Staff PIN" required>
+        <button type="button" id="pinShow" class="showpin" aria-label="Show PIN">Show</button>
+      </div>
+      <label class="mute"><input type="checkbox" id="pinRemember" checked> ${rememberLabel}</label>
+      <button class="primary${mount === "sheet" ? " block" : ""}">${submit}</button>
+    </form>
+    <div id="pinErr" class="mute" style="color:var(--bad)"></div>`;
+  if (mount === "sheet") host.setAttribute("role", "dialog"), host.setAttribute("aria-modal", "true"), host.setAttribute("aria-labelledby", "pinTitle");
+  document.body.appendChild(host);
+  // phones hide what's typed in a password box; let the team check it before signing in
+  $("pinShow").onclick = () => {
+    const f = $("pin"), show = f.type === "password";
+    f.type = show ? "text" : "password"; $("pinShow").textContent = show ? "Hide" : "Show";
+  };
+  $("pin").focus();
+  return host;
+}
+
 // One link for everyone: the visitor page carries a small "Staff" link that opens this.
 // Asks for the PIN, then sends the team to wherever they were headed (dashboard by default).
 function staffSignIn(dest) {
@@ -45,43 +74,29 @@ function staffSignIn(dest) {
       .catch(() => { sessionStorage.removeItem("bf_pin"); localStorage.removeItem("bf_pin"); staffSignIn(dest); });
     return;
   }
-  const back = document.createElement("div");
-  back.className = "sheet";
-  back.innerHTML = `<div class="card login" role="dialog" aria-modal="true" aria-labelledby="siTitle">
-    <div class="row" style="justify-content:space-between"><h2 id="siTitle" style="margin:0">Team sign-in</h2><a href="#" id="siClose" class="mute" aria-label="Close">Close</a></div>
-    <p class="mute">Enter the staff PIN. Visitors don't need this — your ticket works without it.</p>
-    <form id="siForm" class="grid">
-      <div class="pinwrap">
-        <input id="siPin" type="password" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Staff PIN" required>
-        <button type="button" id="siShow" class="showpin" aria-label="Show PIN">Show</button>
-      </div>
-      <label class="mute"><input type="checkbox" id="siRemember" checked> Remember on this device</label>
-      <button class="primary block">Sign in</button>
-    </form>
-    <div id="siErr" class="mute" style="color:var(--bad)"></div></div>`;
-  document.body.appendChild(back);
+  const back = pinSheet({
+    title: "Team sign-in",
+    note: "Enter the staff PIN. Visitors don't need this — your ticket works without it.",
+    rememberLabel: "Remember on this device",
+    submit: "Sign in",
+    mount: "sheet",
+  });
   const close = () => back.remove();
   back.onclick = e => { if (e.target === back) close(); };
-  $("siClose").onclick = e => { e.preventDefault(); close(); };
+  $("pinClose").onclick = e => { e.preventDefault(); close(); };
   document.addEventListener("keydown", function esc(e) { if (e.key === "Escape") { close(); document.removeEventListener("keydown", esc); } });
-  // phones hide what's typed in a password box; let the team check it before signing in
-  $("siShow").onclick = () => {
-    const f = $("siPin"), show = f.type === "password";
-    f.type = show ? "text" : "password"; $("siShow").textContent = show ? "Hide" : "Show";
-  };
-  $("siPin").focus();
-  $("siForm").onsubmit = async e => {
+  $("pinForm").onsubmit = async e => {
     e.preventDefault();
-    const pin = $("siPin").value.trim();
+    const pin = $("pin").value.trim();
     sessionStorage.setItem("bf_pin", pin);
     try {
       await api("POST", "/api/staff/login");
-      if ($("siRemember").checked) localStorage.setItem("bf_pin", pin);
+      if ($("pinRemember").checked) localStorage.setItem("bf_pin", pin);
       location.href = dest;
     } catch (err) {
       sessionStorage.removeItem("bf_pin"); localStorage.removeItem("bf_pin");
-      $("siErr").textContent = err.status === 401 ? "That PIN isn't right. Ask the organiser for the team PIN." : err.message;
-      $("siPin").select();
+      $("pinErr").textContent = err.status === 401 ? "That PIN isn't right. Ask the organiser for the team PIN." : err.message;
+      $("pin").select();
     }
   };
 }
@@ -99,28 +114,21 @@ function meter(st) {
 async function staffGate(start) {
   let pinErr = "Wrong PIN";
   const tryPin = async () => { try { await api("POST", "/api/staff/login"); return true; } catch (e) { pinErr = e.message || "Wrong PIN"; return false; } };
-  if ((sessionStorage.getItem("bf_pin") || localStorage.getItem("bf_pin")) && await tryPin()) return start();
+  if (staffPin() && await tryPin()) return start();
   sessionStorage.removeItem("bf_pin"); localStorage.removeItem("bf_pin");
-  const box = document.createElement("div");
-  box.className = "card login";
-  box.innerHTML = `<h2>Staff sign-in</h2><p class="mute">Enter the staff PIN for this event.</p>
-    <form id="pinForm" class="grid">
-      <div class="pinwrap">
-        <input id="pin" type="password" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="PIN" required>
-        <button type="button" id="pinShow" class="showpin" aria-label="Show PIN">Show</button>
-      </div>
-      <label class="mute"><input type="checkbox" id="remember" checked> Remember on this device (gate phones: lets QR scans open straight away)</label>
-      <button class="primary">Continue</button></form>`;
-  const main = document.querySelector("main"); main.style.display = "none"; document.body.appendChild(box);
-  $("pinShow").onclick = () => {
-    const f = $("pin"), show = f.type === "password";
-    f.type = show ? "text" : "password"; $("pinShow").textContent = show ? "Hide" : "Show";
-  };
+  const box = pinSheet({
+    title: "Staff sign-in",
+    note: "Enter the staff PIN for this event.",
+    rememberLabel: "Remember on this device (gate phones: lets QR scans open straight away)",
+    submit: "Continue",
+    mount: "card",
+  });
+  const main = document.querySelector("main"); main.style.display = "none";
   $("pinForm").onsubmit = async e => {
     e.preventDefault();
     const pin = $("pin").value.trim();
     sessionStorage.setItem("bf_pin", pin);
-    if (await tryPin()) { if ($("remember").checked) localStorage.setItem("bf_pin", pin); box.remove(); main.style.display = ""; start(); }
+    if (await tryPin()) { if ($("pinRemember").checked) localStorage.setItem("bf_pin", pin); box.remove(); main.style.display = ""; start(); }
     else { sessionStorage.removeItem("bf_pin"); localStorage.removeItem("bf_pin"); toast(pinErr, true); }
   };
 }

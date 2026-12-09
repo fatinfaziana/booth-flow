@@ -10,14 +10,17 @@ const EVENT = JSON.parse(fs.readFileSync(path.join(ROOT, "event.json"), "utf8"))
 const SET = EVENT.settings;
 const PORT = +(process.env.PORT || SET.port || 8140);
 const HOST = process.env.HOST || "0.0.0.0";          // 0.0.0.0 so phones on the same Wi-Fi can reach it
-// The organiser PIN: a STAFF_PIN host setting wins if present; otherwise "staffPin" in app/event.json (private repo).
-// PINs are compared ignoring case and surrounding spaces. The old demo PIN 2468 is never accepted on a public host
-// (Render sets RENDER=true): if that's all there is, every staff tool stays locked.
+// The organiser PIN: a STAFF_PIN host setting wins if present; otherwise "staffPin" in app/event.json.
+// PINs are compared ignoring case and surrounding spaces. On a public host (Render sets RENDER=true) the
+// PIN must come from the environment: the repo copy is never trusted, and the old demo PIN 2468 is never
+// accepted, so staff tools stay locked rather than open to everyone who read the code.
 const normPin = v => String(v ?? "").trim().toUpperCase();
 const HOSTED = !!process.env.RENDER || !!process.env.REQUIRE_STAFF_PIN;
 const PIN_FROM_ENV = !!normPin(process.env.STAFF_PIN);
 const REPO_PIN = normPin(SET.staffPin);
-const STAFF_PIN = PIN_FROM_ENV ? normPin(process.env.STAFF_PIN) : HOSTED && (!REPO_PIN || REPO_PIN === "2468") ? null : REPO_PIN || null;
+// Local development only: with no PIN configured at all, use a throwaway so the pages are usable on a laptop.
+const LOCAL_DEV_PIN = "2468";
+const STAFF_PIN = PIN_FROM_ENV ? normPin(process.env.STAFF_PIN) : HOSTED ? (REPO_PIN && REPO_PIN !== LOCAL_DEV_PIN ? REPO_PIN : null) : REPO_PIN || LOCAL_DEV_PIN;
 const MIN = 60000;
 const BOOTH = Object.fromEntries(EVENT.booths.map(b => [b.id, b]));
 // gates where staff check groups in and out; "office" = organiser correction, "auto" = stay limit reached
@@ -358,10 +361,24 @@ function staffOk(req) {
 }
 const tooMany = req => { const m = lockedOut(req); return m ? `Too many wrong PINs from this device. Try again in ${m} min.` : null; };
 const staff = fn => (req, body, m) => { if (!staffOk(req)) fail(tooMany(req) ? 429 : 401, tooMany(req) || "Staff PIN needed."); return fn(req, body, m); };
+
+// Visitors may create tickets freely, but not in a loop: a burst of fake tickets would fill the waiting
+// list and push real visitors back. Per-address sliding window, generous enough for a family on shared Wi-Fi.
+const VISITS = new Map(), VISIT_MAX = 12, VISIT_WINDOW = 10 * MIN;
+function noteVisit(req) {
+  const ip = clientIp(req), now = Date.now();
+  const times = (VISITS.get(ip) || []).filter(t => now - t < VISIT_WINDOW);
+  if (times.length >= VISIT_MAX) {
+    const waitMin = Math.max(1, Math.ceil((VISIT_WINDOW - (now - times[0])) / MIN));
+    fail(429, `Too many tickets from this device. Try again in ${waitMin} min, or ask staff at an entry gate.`);
+  }
+  times.push(now); VISITS.set(ip, times);
+  if (VISITS.size > 5000) VISITS.clear();
+}
 const ROUTES = [
   ["GET", "/api/config", () => config()],
   ["GET", "/api/status", () => status()],
-  ["POST", "/api/visitors", (q, b) => visitorView(createVisitor(b).id)],
+  ["POST", "/api/visitors", (q, b) => { noteVisit(q); return visitorView(createVisitor(b).id); }],
   ["GET", /^\/api\/visitors\/([\w-]+)$/, (q, b, m) => visitorView(m[1])],
   ["POST", /^\/api\/visitors\/([\w-]+)\/cancel$/, (q, b, m) => { cancelVisitor(m[1]); return visitorView(m[1]); }],
   ["POST", /^\/api\/visitors\/([\w-]+)\/bookings$/, (q, b, m) => { book(m[1], b); return visitorView(m[1]); }],
@@ -448,7 +465,10 @@ server.listen(PORT, HOST, () => {
   for (const u of lanUrls()) console.log(`  Phones on the same Wi-Fi:  ${u}`);
   if (S.hours.demo) console.log(`  Outside opening hours (${SET.open}–${SET.close}): running a 12-hour demo day from ${hhmm(S.hours.open)}.`);
   console.log(`  Organiser dashboard: /organiser   ·   staff hub: /staff`);
-  console.log(!STAFF_PIN ? "  WARNING: no organiser PIN. Staff tools are LOCKED (set staffPin in app/event.json or a STAFF_PIN setting)."
-    : PIN_FROM_ENV ? "  Organiser PIN: from the STAFF_PIN setting." : HOSTED ? `  Organiser PIN: from app/event.json (${STAFF_PIN.length} characters).` : `  Organiser PIN: ${STAFF_PIN} (from app/event.json).`);
+  console.log(!STAFF_PIN ? "  WARNING: no organiser PIN. Staff tools are LOCKED (set a STAFF_PIN setting in the host's environment)."
+    : PIN_FROM_ENV ? "  Organiser PIN: from the STAFF_PIN setting." : HOSTED ? `  Organiser PIN: from app/event.json (${STAFF_PIN.length} characters).` : `  Organiser PIN: ${STAFF_PIN} (local development). Set STAFF_PIN to use your own.`);
   console.log(`  build: ${process.env.RENDER_GIT_COMMIT ? process.env.RENDER_GIT_COMMIT.slice(0, 7) : "local"} · booted ${new Date().toISOString()}`);
+  // A hosted instance without a persistent disk forgets the whole day on every restart or deploy.
+  if (HOSTED && !process.env.DATA_DIR) console.log("  NOTE: no DATA_DIR set. Tickets are saved inside the container and will be LOST on the next restart or deploy. See render.yaml for the disk setup.");
+  else console.log(`  Data file: ${STATE_FILE}`);
 });

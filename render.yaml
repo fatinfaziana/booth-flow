@@ -1,13 +1,26 @@
 # Render blueprint: New + → Blueprint → pick this repo.
 # Render asks for STAFF_PIN when you create it; it is stored privately on Render, never in the code.
+#
+# ── Free plan (current) ──────────────────────────────────────────────────────
+# No persistent disk, so tickets and flow records are lost whenever the service
+# sleeps or redeploys. Fine for a hackathon demo; not for a real event.
+#
+# ── Starter or above ─────────────────────────────────────────────────────────
+# A 1 GB disk mounted at /var/data, with DATA_DIR pointing the app at it, so the
+# day's tickets survive restarts and deploys. To switch: change `plan` to starter,
+# uncomment the `disk` block and the DATA_DIR variable, then push.
 services:
   - type: web
     name: jaflow
     runtime: node
-    plan: free                      # free instances sleep when idle and forget tickets on restart; see docs/TEAM-GUIDE.md
+    plan: free                      # change to starter for a persistent disk
     buildCommand: echo "no build step"
     startCommand: node app/server.js
     healthCheckPath: /api/status
+    # disk:                         # needs plan: starter or above
+    #   name: jaflow-data
+    #   mountPath: /var/data
+    #   sizeGB: 1
     envVars:
       - key: STAFF_PIN
         sync: false                 # you type it in Render; it is not stored in this repo
@@ -15,3 +28,5 @@ services:
         value: Asia/Kuala_Lumpur    # event hours and slot times in Malaysian time
       - key: NODE_VERSION
         value: "20"
+      # - key: DATA_DIR             # uncomment together with the disk block above
+      #   value: /var/data
