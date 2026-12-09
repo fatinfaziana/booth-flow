@@ -265,62 +265,120 @@ function boothAction(id, action) {
 }
 
 /* ---------------- inventory ----------------
-   Stock is per booth, because a shopper decides "is the BV1 drinks stall still stocked" — not "is there
-   any drink left in the building". A booth with no record yet reports itself as untracked rather than as
-   sold out: a missing number must never read as a zero, the same rule the camera zones follow.
+   Stock is per booth, and each booth holds a list of products (SKUs), because a shopper decides
+   "is the large tote at FA1 still there" — not "is there any bag in the building". A stall sells more
+   than one thing, so one count per stall hides exactly the sold-out product the shopper came for.
+   A product with no count yet reports itself as untracked rather than as sold out: a missing number must
+   never read as a zero, the same rule the camera zones follow.
    Nothing here is charged for or reserved. It is a shelf count, updated by the vendor, read by the queue. */
-const SAMPLE_STOCK = { BV: [72, 40], FA: [24, 12], BS: [36, 18], KT: [30, 20], HG: [48, 24], HL: [20, 15], GA: [40, 16], FS: [90, 30] };
+const SAMPLE_STOCK = {
+  BV: [["Iced latte", 40, 26], ["Cold brew", 30, 14], ["Bottled water", 60, 44]],
+  FA: [["Tote bag, large", 24, 12], ["Tote bag, small", 18, 4], ["Linen shirt", 30, 21]],
+  BS: [["Face serum", 20, 11], ["Lip balm", 36, 30], ["Sheet mask", 48, 6]],
+  KT: [["Plush toy", 25, 13], ["Building set", 18, 7], ["Sticker pack", 60, 41]],
+  HG: [["Woven basket", 16, 9], ["Candle, small", 30, 22], ["Gift card set", 24, 5]],
+  HL: [["Ceramic mug", 28, 17], ["Tea towel set", 22, 14]],
+  GA: [["Phone case", 40, 25], ["Cable, 2 m", 30, 9], ["Power bank", 14, 3]],
+  FS: [["Chicken skewer", 80, 52], ["Nasi lemak", 60, 18], ["Iced tea", 100, 71]],
+};
 // A demo stock sheet, so the visitor page is not empty on a fresh deploy. Only ever written when the
 // organiser asks for it, so real vendor counts are never invented on their behalf.
 function sampleStock() {
   for (const b of EVENT.booths) {
     const st = S.booths[b.id];
-    if (st.stock && !st.stock.sample) continue;
+    if (st.stock && !st.stock.sample) continue;   // a vendor has real counts here: leave them alone
     const code = EVENT.categories[BOOTH[b.id].category].code;
-    const [start, left] = SAMPLE_STOCK[code] || [30, 15];
-    st.stock = { item: `${EVENT.categories[BOOTH[b.id].category].name} — ${b.id}`, total: start, left, unit: "items", updatedAt: Date.now(), sample: true };
+    const list = SAMPLE_STOCK[code] || [["Item", 30, 15]];
+    const now = Date.now();
+    st.stock = { updatedAt: now, sample: true, items: list.map(([name, total, left], i) => ({ id: "p" + (i + 1), name, total, left, unit: "pcs", updatedAt: now })) };
   }
 }
-function setStock(id, body) {
-  const st = S.booths[id] || fail(404, "Unknown booth.");
-  const left = Math.round(Number(body.left));
+const stockItems = st => (st.stock && Array.isArray(st.stock.items) ? st.stock.items : []);
+const findItem = (st, pid) => stockItems(st).find(i => i.id === pid) || fail(404, "No such product at this stall.");
+const cleanName = (n, fallback) => String(n ?? "").slice(0, 60).trim() || fallback;
+function checkCount(left, total) {
   if (!Number.isFinite(left) || left < 0) fail(400, "Stock left must be zero or more.");
   if (left > 99999) fail(400, "That stock count looks wrong (over 99,999).");
-  const prev = st.stock || { total: left, item: body.item || id, unit: body.unit || "items" };
-  const total = body.total === undefined ? Math.max(prev.total || 0, left) : Math.round(Number(body.total));
   if (!Number.isFinite(total) || total < left) fail(400, "Stock received cannot be less than what is left.");
-  const item = body.item === undefined ? prev.item : String(body.item).slice(0, 60).trim() || prev.item;
-  const unit = body.unit === undefined ? prev.unit || "items" : String(body.unit).slice(0, 20);
-  const sold = Math.max(0, (prev.left || 0) - left);
-  st.stock = { item, total, left, unit, updatedAt: Date.now(), sample: false };
-  changed(`${id}: ${item} — ${left} of ${total} left`);
-  return st.stock;
+}
+// Add a product to a stall. The id is derived from the name so it stays stable across restarts and is
+// readable in a URL, and suffixed if two products at one stall happen to share a name.
+function addStockItem(id, body) {
+  const st = S.booths[id] || fail(404, "Unknown booth.");
+  const name = cleanName(body.name, null) || fail(400, "Give the product a name.");
+  const total = Math.round(Number(body.total === undefined ? body.left : body.total));
+  const left = Math.round(Number(body.left === undefined ? total : body.left));
+  checkCount(left, total);
+  if (!st.stock) st.stock = { items: [], updatedAt: Date.now(), sample: false };
+  if (!Array.isArray(st.stock.items)) st.stock.items = [];
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 24) || "item";
+  let pid = slug, n = 2;
+  while (st.stock.items.some(i => i.id === pid)) pid = `${slug}-${n++}`;
+  st.stock.items.push({ id: pid, name, total, left, unit: cleanName(body.unit, "pcs"), updatedAt: Date.now() });
+  st.stock.updatedAt = Date.now();
+  st.stock.sample = false;
+  changed(`${id}: added ${name} — ${left} of ${total}`);
+  return findItem(st, pid);
+}
+// Update one product. A count with no name or total leaves them as they were, so the vendor's one-tap
+// "sell one" never has to resend the whole row.
+function setStockItem(id, pid, body) {
+  const st = S.booths[id] || fail(404, "Unknown booth.");
+  const it = findItem(st, pid);
+  const left = body.left === undefined ? it.left : Math.round(Number(body.left));
+  const total = body.total === undefined ? Math.max(it.total || 0, left) : Math.round(Number(body.total));
+  checkCount(left, total);
+  if (body.name !== undefined) it.name = cleanName(body.name, it.name);
+  if (body.unit !== undefined) it.unit = cleanName(body.unit, it.unit);
+  it.left = left; it.total = total; it.updatedAt = Date.now();
+  st.stock.updatedAt = Date.now(); st.stock.sample = false;
+  changed(`${id}: ${it.name} — ${left} of ${total} left`);
+  return it;
+}
+function removeStockItem(id, pid) {
+  const st = S.booths[id] || fail(404, "Unknown booth.");
+  const it = findItem(st, pid);
+  st.stock.items = st.stock.items.filter(i => i.id !== pid);
+  st.stock.updatedAt = Date.now(); st.stock.sample = false;
+  changed(`${id}: removed ${it.name}`);
+  return { ok: true };
 }
 // How many are left, said the way a shopper would say it. "Low" is the only judgement we make, and it is
-// tied to how many people a typical group is, so the warning means something rather than being a colour.
+// a share of what the stall started with, so the warning means something rather than being a colour.
 function stockStatus(left, total) {
   if (left <= 0) return "out";
   if (total && left / total <= 0.15) return "low";
   return "ok";
 }
+function itemView(it) {
+  return { id: it.id, name: it.name, total: it.total, left: it.left, unit: it.unit,
+    status: stockStatus(it.left, it.total), updatedAt: it.updatedAt };
+}
 function boothStockView(id) {
   const st = S.booths[id];
   if (!st) fail(404, "Unknown booth.");
   const b = BOOTH[id], cat = EVENT.categories[b.category];
-  const s = st.stock;
+  const items = stockItems(st).map(itemView);
+  // The stall's own status is the worst of its products: if the large tote is gone but the shirt is in
+  // stock, the stall is not "sold out", so "out" only when every product is gone.
+  const status = !items.length ? "untracked"
+    : items.every(i => i.status === "out") ? "out"
+    : items.some(i => i.status === "out") ? "partial"
+    : items.some(i => i.status === "low") ? "low" : "ok";
   return { booth: id, category: b.category, categoryName: cat.name, color: cat.color, open: st.open,
-    tracked: !!s, item: s ? s.item : null, total: s ? s.total : null, left: s ? s.left : null,
-    unit: s ? s.unit : null, status: s ? stockStatus(s.left, s.total) : "untracked",
-    updatedAt: s ? s.updatedAt : null, sample: s ? !!s.sample : false };
+    tracked: items.length > 0, items, count: items.length,
+    total: items.reduce((t, i) => t + i.total, 0), left: items.reduce((t, i) => t + i.left, 0),
+    outCount: items.filter(i => i.status === "out").length, lowCount: items.filter(i => i.status === "low").length,
+    status, updatedAt: st.stock ? st.stock.updatedAt : null, sample: st.stock ? !!st.stock.sample : false };
 }
-// The visitor's shelf. One row per booth that is tracking stock, grouped by category on the client.
-// `lowest` lets the page answer the only question that matters — "is anything I want still there?" — in one line.
+// The visitor's shelf: every stall that is tracking stock, with every product it sells.
 function inventoryView() {
   const rows = EVENT.booths.map(b => boothStockView(b.id)).filter(r => r.tracked);
-  const totalLeft = rows.reduce((t, r) => t + r.left, 0);
-  return { rows, tracked: rows.length, totalBooths: EVENT.booths.length, totalLeft,
-    outCount: rows.filter(r => r.status === "out").length, lowCount: rows.filter(r => r.status === "low").length,
-    updatedAt: Date.now(), version: S.version };
+  const items = rows.flatMap(r => r.items);
+  return { rows, tracked: rows.length, totalBooths: EVENT.booths.length,
+    skuCount: items.length, totalLeft: items.reduce((t, i) => t + i.left, 0),
+    outCount: items.filter(i => i.status === "out").length, lowCount: items.filter(i => i.status === "low").length,
+    outStalls: rows.filter(r => r.status === "out").length, updatedAt: Date.now(), version: S.version };
 }
 
 /* ---------------- views ---------------- */
@@ -511,7 +569,9 @@ const ROUTES = [
   ["GET", "/api/inventory", () => inventoryView()],
   ["POST", "/api/admin/sample-stock", staff(() => { sampleStock(); changed("Demo stock sheet loaded for every booth"); return inventoryView(); })],
   ["GET", /^\/api\/inventory\/([\w-]+)$/, (q, b, m) => boothStockView(m[1])],
-  ["POST", /^\/api\/inventory\/([\w-]+)$/, staff((q, b, m) => { setStock(m[1], b); return boothStockView(m[1]); })],
+  ["POST", /^\/api\/inventory\/([\w-]+)$/, staff((q, b, m) => { addStockItem(m[1], b); return boothStockView(m[1]); })],
+  ["POST", /^\/api\/inventory\/([\w-]+)\/([\w-]+)$/, staff((q, b, m) => { setStockItem(m[1], m[2], b); return boothStockView(m[1]); })],
+  ["DELETE", /^\/api\/inventory\/([\w-]+)\/([\w-]+)$/, staff((q, b, m) => { removeStockItem(m[1], m[2]); return boothStockView(m[1]); })],
 ];
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon" };
 
@@ -545,7 +605,7 @@ const server = http.createServer(async (req, res) => {
         if (method !== req.method) continue;
         const m = typeof pattern === "string" ? (pattern === p ? [p] : null) : p.match(pattern);
         if (!m) continue;
-        const body = req.method === "POST" ? await readBody(req) : {};
+        const body = (req.method === "POST" || req.method === "DELETE") ? await readBody(req) : {};
         return send(res, 200, fn(req, body, m));
       }
       return send(res, 404, { error: "Not found." });

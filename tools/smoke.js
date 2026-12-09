@@ -119,29 +119,51 @@ async function main() {
       `clearMinutes ${st.clearMinutes} for ${st.outsidePeople} outside`);
     ok("cannot-clear flag is a boolean", typeof st.queueCannotClear === "boolean", `queueCannotClear ${st.queueCannotClear}`);
 
-    // Inventory: a vendor's shelf count is read by visitors, so the two rules that matter are that a
-    // missing count never reads as zero, and that nobody without the staff PIN can change it.
+    // Inventory: a stall lists every product it sells, and visitors read those counts. The rules that
+    // matter are that a missing count never reads as zero, that one sold-out product does not mark the
+    // whole stall sold out, and that nobody without the staff PIN can change any of it.
     console.log("\nShelf counts");
     const empty = (await call("GET", "/api/inventory")).body;
     ok("untracked booths are not reported as sold out", empty.tracked === 0 && empty.outCount === 0,
       `${empty.tracked} tracked, ${empty.outCount} out`);
-    const nopin = await fetch(BASE + "/api/inventory/BV1", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ left: 5 }) });
+    const nopin = await fetch(BASE + "/api/inventory/BV1", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Tea", total: 5 }) });
     ok("only staff can change stock", nopin.status === 401, `HTTP ${nopin.status}`);
     await call("POST", "/api/admin/sample-stock");
     const sample = (await call("GET", "/api/inventory")).body;
     ok("demo stock covers every booth", sample.tracked === sample.totalBooths, `${sample.tracked} of ${sample.totalBooths}`);
-    const low = (await call("POST", "/api/inventory/BV1", { left: 4 })).body;
-    ok("low stock is flagged", low.status === "low", `${low.left}/${low.total} -> ${low.status}`);
-    const out = (await call("POST", "/api/inventory/BV1", { left: 0 })).body;
-    ok("zero stock reads as sold out", out.status === "out", `-> ${out.status}`);
-    const bad = await call("POST", "/api/inventory/BV1", { left: -2 });
+    ok("every stall lists more than one product", sample.rows.every(r => r.items.length >= 2),
+      `fewest ${Math.min(...sample.rows.map(r => r.items.length))} products at a stall`);
+
+    const bv1 = (await call("GET", "/api/inventory/BV1")).body;
+    ok("a stall reports all of its products", bv1.items.length === 3 && bv1.count === 3, `${bv1.count} products`);
+    const first = bv1.items[0];
+    const low = (await call("POST", `/api/inventory/BV1/${first.id}`, { left: 1 })).body;
+    const lowItem = low.items.find(i => i.id === first.id);
+    ok("low stock is flagged per product", lowItem.status === "low", `${lowItem.left}/${lowItem.total} -> ${lowItem.status}`);
+    const out = (await call("POST", `/api/inventory/BV1/${first.id}`, { left: 0 })).body;
+    ok("one sold-out product does not close the stall", out.status === "partial", `stall ${out.status}, ${out.outCount} out`);
+    ok("zero stock reads as sold out", out.items.find(i => i.id === first.id).status === "out", `-> out`);
+    const allOut = await Promise.all(out.items.slice(1).map(i => call("POST", `/api/inventory/BV1/${i.id}`, { left: 0 })));
+    const gone = (await call("GET", "/api/inventory/BV1")).body;
+    ok("stall is sold out only when every product is", gone.status === "out" && allOut.length === 2, `stall ${gone.status}`);
+
+    const added = (await call("POST", "/api/inventory/BV1", { name: "Iced latte", total: 12 })).body;
+    ok("a vendor can add a product", added.count === 4 && added.items.some(i => i.name === "Iced latte"), `${added.count} products`);
+    const bad = await call("POST", `/api/inventory/BV1/${added.items[0].id}`, { left: -2 });
     ok("negative stock is refused", bad.status === 400, `HTTP ${bad.status}`);
-    const over = await call("POST", "/api/inventory/BV1", { left: 50, total: 10 });
+    const over = await call("POST", `/api/inventory/BV1/${added.items[0].id}`, { left: 50, total: 10 });
     ok("stock received cannot be below what is left", over.status === 400, `HTTP ${over.status}`);
-    await call("POST", "/api/inventory/BV1", { left: 30, total: 40 });
+    const unknown = await call("POST", "/api/inventory/BV1/nope", { left: 5 });
+    ok("unknown product is a 404", unknown.status === 404, `HTTP ${unknown.status}`);
+
+    await call("POST", `/api/inventory/BV1/${first.id}`, { left: 30, total: 40 });
     await call("POST", "/api/admin/sample-stock");
     const kept = (await call("GET", "/api/inventory/BV1")).body;
-    ok("demo sheet never overwrites a real count", kept.left === 30 && kept.sample === false, `${kept.left}, sample ${kept.sample}`);
+    ok("demo sheet never overwrites a real count", kept.sample === false && kept.items.some(i => i.name === "Iced latte"),
+      `sample ${kept.sample}, ${kept.count} products`);
+
+    const rm = (await call("DELETE", `/api/inventory/BV1/${first.id}`)).body;
+    ok("a vendor can remove a product", rm.count === kept.count - 1, `${kept.count} -> ${rm.count}`);
 
     console.log("\nRestart keeps the day");
     const before = (await call("GET", "/api/admin")).body.totals.tickets;

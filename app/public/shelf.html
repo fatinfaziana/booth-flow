@@ -8,30 +8,39 @@
 <style>
   .shelf-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
   .q{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
-  .q input{flex:1;min-width:180px}
+  .q input{flex:1;min-width:170px}
   .q button{padding:9px 14px}
-  .grp{margin-bottom:12px}
+  .grp{margin-bottom:14px}
   .grp h3{font-size:13px;margin:0 0 6px;color:var(--mute);font-weight:600;letter-spacing:.3px;text-transform:uppercase;display:flex;align-items:center;gap:6px}
-  .item{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--line)}
-  .item:first-of-type{border-top:0}
-  .item .nm{font-weight:600;font-size:14px}
-  .item .sub{color:var(--mute);font-size:12px;margin-top:2px}
-  .item .ct{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
-  .item .ct b{font-size:20px;font-weight:800;line-height:1}
-  .item .ct span{display:block;color:var(--mute);font-size:12px}
-  .item.out{opacity:.6}
-  .item.out .ct b{text-decoration:line-through;font-weight:600}
-  .bar{height:6px;border-radius:999px;background:color-mix(in srgb,var(--mute) 18%,transparent);overflow:hidden;margin-top:6px;min-width:80px}
+  .stall{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px}
+  .stall.off{opacity:.62}
+  .stall .top{display:flex;justify-content:space-between;align-items:center;gap:10px;padding-bottom:6px}
+  .stall .top b{font-size:14px}
+  .stall .top .sub{color:var(--mute);font-size:12px;margin-top:1px}
+  .sku{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:7px 0;border-top:1px solid var(--line)}
+  .sku .nm{font-size:14px}
+  .sku .ct{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;min-width:74px}
+  .sku .ct b{font-size:17px;font-weight:800;line-height:1}
+  .sku .ct span{display:block;color:var(--mute);font-size:11px}
+  .sku.out{opacity:.55}
+  .sku.out .nm{text-decoration:line-through}
+  .sku.out .ct b{font-weight:600}
+  .bar{height:5px;border-radius:999px;background:color-mix(in srgb,var(--mute) 18%,transparent);overflow:hidden;margin-top:5px}
   .bar i{display:block;height:100%;border-radius:999px;background:var(--good);transition:width .4s}
   .bar.low i{background:var(--warn)}
   .bar.out i{background:var(--bad);width:0!important}
-  .stale{color:var(--warn);font-size:12px}
+  .stale{color:var(--warn);font-size:11px}
   .tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-bottom:10px;-webkit-overflow-scrolling:touch}
   .tabs button{white-space:nowrap;border-radius:999px;padding:6px 12px;font-size:13px}
   .tabs button.on{background:var(--ink);color:var(--panel);border-color:var(--ink)}
   .empty{padding:20px 0;text-align:center;color:var(--mute);font-size:14px}
   .legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:12px;color:var(--mute)}
   .legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;vertical-align:1px}
+  .pill{font-size:10px;font-weight:700;padding:2px 7px;border-radius:999px;letter-spacing:.3px;text-transform:uppercase}
+  .pill.ok{background:color-mix(in srgb,var(--good) 16%,transparent);color:var(--good)}
+  .pill.low{background:color-mix(in srgb,var(--warn) 20%,transparent);color:var(--warn)}
+  .pill.out{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}
+  .pill.partial{background:color-mix(in srgb,var(--warn) 20%,transparent);color:var(--warn)}
 </style>
 </head>
 <body>
@@ -45,7 +54,7 @@
 
   <div class="card">
     <div class="q">
-      <input id="find" type="search" placeholder="Find a stall or an item" oninput="paint()" autocomplete="off">
+      <input id="find" type="search" placeholder="Find a product or a stall" oninput="paint()" autocomplete="off">
       <button onclick="document.getElementById('find').value='';paint()">Clear</button>
     </div>
     <div class="tabs" id="tabs"></div>
@@ -67,16 +76,15 @@ let INV = null, CAT = null, tab = -1, firstPaint = true;
 // A count nobody has touched in a while is worse than no count: it reads as fact when it is a memory.
 // Twenty minutes is the point where a busy stall has likely sold a few more than its last update said.
 const STALE_MIN = 20;
-const stale = r => r.updatedAt && Date.now() - r.updatedAt > STALE_MIN * 60000;
+const stale = t => t && Date.now() - t > STALE_MIN * 60000;
 const ago = t => {
   const m = Math.round((Date.now() - t) / 60000);
   if (m < 1) return "just now";
   if (m < 60) return m + " min ago";
-  const h = Math.round(m / 60);
-  return h + " h ago";
+  return Math.round(m / 60) + " h ago";
 };
-const pct = r => (r.total ? Math.max(0, Math.min(100, Math.round(r.left / r.total * 100))) : 0);
-const label = r => r.status === "out" ? "Sold out" : r.status === "low" ? "Running low" : "In stock";
+const pct = i => (i.total ? Math.max(0, Math.min(100, Math.round(i.left / i.total * 100))) : 0);
+const word = s => s === "out" ? "Sold out" : s === "low" ? "Running low" : s === "partial" ? "Some sold out" : "In stock";
 
 async function refresh() {
   if (!CAT) CAT = await api("GET", "/api/config");
@@ -89,17 +97,17 @@ async function refresh() {
 }
 
 function paintSummary() {
-  const n = INV.tracked;
+  const n = INV.tracked, skus = INV.skuCount || 0;
   if (!n) {
-    $("summary").innerHTML = `<h2>No shelf counts yet</h2><p class="mute">Vendors haven't started updating their stock. When they do, every stall's count appears here, live, so you can see what's left before you walk over.</p>`;
+    $("summary").innerHTML = `<h2>No shelf counts yet</h2><p class="mute">Vendors haven't started updating their stock. When they do, every product at every stall appears here, live, so you can see what's left before you walk over.</p>`;
     return;
   }
-  const soldOut = INV.outCount, low = INV.lowCount, ok = n - soldOut - low;
-  const line = soldOut === 0 && low === 0
-    ? `All ${n} tracked stalls still have stock.`
-    : `${ok} of ${n} stalls fully stocked${low ? `, ${low} running low` : ""}${soldOut ? `, ${soldOut} sold out` : ""}.`;
+  const out = INV.outCount, low = INV.lowCount;
+  const line = out === 0 && low === 0
+    ? `Every product is still in stock at all ${n} stalls.`
+    : `${skus - out - low} of ${skus} products in stock${low ? `, ${low} running low` : ""}${out ? `, ${out} sold out` : ""}.`;
   $("summary").innerHTML = `<div class="shelf-head"><h2 style="margin:0">${esc(line)}</h2><span class="mute">${hhmm(INV.updatedAt)}</span></div>
-    <p class="mute" style="margin:6px 0 0">${n} of ${INV.totalBooths} stalls are reporting their stock. Tap a category below, or search for what you came for.</p>`;
+    <p class="mute" style="margin:6px 0 0">${skus} products across ${n} of ${INV.totalBooths} stalls. Tap a category, or search for what you came for.</p>`;
 }
 
 function paintTabs() {
@@ -113,20 +121,30 @@ function paintTabs() {
 }
 function setTab(k) { tab = k; paintTabs(); paint(); }
 
-function rowHTML(r) {
-  const out = r.status === "out", low = r.status === "low";
+function skuHTML(i) {
+  const out = i.status === "out", low = i.status === "low";
   const cls = out ? "out" : low ? "low" : "ok";
-  return `<div class="item ${out ? "out" : ""}">
+  return `<div class="sku ${out ? "out" : ""}">
     <div class="grow">
-      <div class="nm">${esc(r.item || r.booth)}</div>
-      <div class="sub">Stall ${esc(r.booth)} · ${esc(r.categoryName)}${r.open ? "" : " · closed right now"}</div>
-      <div class="bar ${cls}"><i style="width:${pct(r)}%"></i></div>
+      <div class="nm">${esc(i.name)}</div>
+      <div class="bar ${cls}"><i style="width:${pct(i)}%"></i></div>
     </div>
     <div class="ct">
-      <b>${out ? "0" : r.left}</b>
-      <span>${out ? "sold out" : `of ${r.total} left`}</span>
-      ${stale(r) ? `<span class="stale">updated ${esc(ago(r.updatedAt))}</span>` : `<span>${esc(ago(r.updatedAt))}</span>`}
+      <b>${out ? "0" : i.left}</b>
+      <span>${out ? "sold out" : `of ${i.total} left`}</span>
+      ${stale(i.updatedAt) ? `<span class="stale">${esc(ago(i.updatedAt))}</span>` : ""}
     </div>
+  </div>`;
+}
+
+function stallHTML(r) {
+  return `<div class="stall ${r.open ? "" : "off"}">
+    <div class="top">
+      <div><b>Stall ${esc(r.booth)}</b><div class="sub">${r.count} product${r.count === 1 ? "" : "s"}${r.open ? "" : " · closed right now"}</div></div>
+      <span class="pill ${r.status}">${word(r.status)}</span>
+    </div>
+    ${r.items.map(skuHTML).join("")}
+    ${stale(r.updatedAt) ? `<div class="stale" style="margin-top:6px">Stall last updated ${esc(ago(r.updatedAt))}</div>` : ""}
   </div>`;
 }
 
@@ -134,17 +152,18 @@ function paint() {
   if (!INV) return;
   const q = ($("find").value || "").trim().toLowerCase();
   let rows = INV.rows.filter(r => tab === -1 || r.category === tab);
-  if (q) rows = rows.filter(r => (r.item || "").toLowerCase().includes(q) || r.booth.toLowerCase().includes(q) || r.categoryName.toLowerCase().includes(q));
+  // Searching matches a stall or any of its products. The whole stall is kept when one product matches,
+  // because "the large tote is sold out, the small one isn't" is the answer the shopper actually needs.
+  if (q) rows = rows.filter(r => r.booth.toLowerCase().includes(q) || r.categoryName.toLowerCase().includes(q) || r.items.some(i => i.name.toLowerCase().includes(q)));
   if (!INV.rows.length) { $("list").innerHTML = `<div class="empty">Nothing to show yet. Check back once vendors start updating.</div>`; return; }
   if (!rows.length) { $("list").innerHTML = `<div class="empty">Nothing matches “${esc(q)}”. Try a shorter word, or tap All.</div>`; return; }
-  // Sort so the shopper sees what they can actually buy first: in stock, then low, then sold out.
-  const rank = r => (r.status === "ok" ? 0 : r.status === "low" ? 1 : 2);
+  const rank = r => (r.status === "ok" ? 0 : r.status === "low" || r.status === "partial" ? 1 : 2);
   const byCat = {};
   for (const r of rows) (byCat[r.category] = byCat[r.category] || []).push(r);
   $("list").innerHTML = Object.keys(byCat).sort((a, b) => a - b).map(k => {
     const list = byCat[k].sort((a, b) => rank(a) - rank(b) || a.booth.localeCompare(b.booth));
     const name = CAT.categories[k].name, color = CAT.categories[k].color;
-    return `<div class="grp"><h3><span class="sw" style="background:${color}"></span>${esc(name)}</h3>${list.map(rowHTML).join("")}</div>`;
+    return `<div class="grp"><h3><span class="sw" style="background:${color}"></span>${esc(name)}</h3>${list.map(stallHTML).join("")}</div>`;
   }).join("");
 }
 
