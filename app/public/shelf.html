@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What's left on the shelves · JAFlow</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  .shelf-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+  .q{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+  .q input{flex:1;min-width:180px}
+  .q button{padding:9px 14px}
+  .grp{margin-bottom:12px}
+  .grp h3{font-size:13px;margin:0 0 6px;color:var(--mute);font-weight:600;letter-spacing:.3px;text-transform:uppercase;display:flex;align-items:center;gap:6px}
+  .item{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--line)}
+  .item:first-of-type{border-top:0}
+  .item .nm{font-weight:600;font-size:14px}
+  .item .sub{color:var(--mute);font-size:12px;margin-top:2px}
+  .item .ct{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .item .ct b{font-size:20px;font-weight:800;line-height:1}
+  .item .ct span{display:block;color:var(--mute);font-size:12px}
+  .item.out{opacity:.6}
+  .item.out .ct b{text-decoration:line-through;font-weight:600}
+  .bar{height:6px;border-radius:999px;background:color-mix(in srgb,var(--mute) 18%,transparent);overflow:hidden;margin-top:6px;min-width:80px}
+  .bar i{display:block;height:100%;border-radius:999px;background:var(--good);transition:width .4s}
+  .bar.low i{background:var(--warn)}
+  .bar.out i{background:var(--bad);width:0!important}
+  .stale{color:var(--warn);font-size:12px}
+  .tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-bottom:10px;-webkit-overflow-scrolling:touch}
+  .tabs button{white-space:nowrap;border-radius:999px;padding:6px 12px;font-size:13px}
+  .tabs button.on{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+  .empty{padding:20px 0;text-align:center;color:var(--mute);font-size:14px}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:12px;color:var(--mute)}
+  .legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;vertical-align:1px}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="bar">
+    <div><small>JAFlow</small><h1>What's left on the shelves</h1></div>
+    <div class="row"><span class="mute" id="clock"></span><a href="visit.html" class="stafflink">My ticket</a></div>
+  </header>
+
+  <div class="card" id="summary"></div>
+
+  <div class="card">
+    <div class="q">
+      <input id="find" type="search" placeholder="Find a stall or an item" oninput="paint()" autocomplete="off">
+      <button onclick="document.getElementById('find').value='';paint()">Clear</button>
+    </div>
+    <div class="tabs" id="tabs"></div>
+    <div id="list"></div>
+    <div class="legend">
+      <span><i style="background:var(--good)"></i>In stock</span>
+      <span><i style="background:var(--warn)"></i>Running low</span>
+      <span><i style="background:var(--bad)"></i>Sold out</span>
+    </div>
+  </div>
+
+  <p class="mute" style="text-align:center">Counts come straight from each vendor, updated as they sell. They are a guide, not a promise — a stall can sell its last item while you walk over.</p>
+  <p style="text-align:center;margin-top:18px"><a href="visit.html" class="stafflink">Back to my ticket</a></p>
+</main>
+<script src="common.js"></script>
+<script>
+let INV = null, CAT = null, tab = -1, firstPaint = true;
+
+// A count nobody has touched in a while is worse than no count: it reads as fact when it is a memory.
+// Twenty minutes is the point where a busy stall has likely sold a few more than its last update said.
+const STALE_MIN = 20;
+const stale = r => r.updatedAt && Date.now() - r.updatedAt > STALE_MIN * 60000;
+const ago = t => {
+  const m = Math.round((Date.now() - t) / 60000);
+  if (m < 1) return "just now";
+  if (m < 60) return m + " min ago";
+  const h = Math.round(m / 60);
+  return h + " h ago";
+};
+const pct = r => (r.total ? Math.max(0, Math.min(100, Math.round(r.left / r.total * 100))) : 0);
+const label = r => r.status === "out" ? "Sold out" : r.status === "low" ? "Running low" : "In stock";
+
+async function refresh() {
+  if (!CAT) CAT = await api("GET", "/api/config");
+  INV = await api("GET", "/api/inventory");
+  $("clock").textContent = hhmm(Date.now());
+  paintSummary();
+  paintTabs();
+  paint();
+  if (firstPaint) { firstPaint = false; keepTab(); }
+}
+
+function paintSummary() {
+  const n = INV.tracked;
+  if (!n) {
+    $("summary").innerHTML = `<h2>No shelf counts yet</h2><p class="mute">Vendors haven't started updating their stock. When they do, every stall's count appears here, live, so you can see what's left before you walk over.</p>`;
+    return;
+  }
+  const soldOut = INV.outCount, low = INV.lowCount, ok = n - soldOut - low;
+  const line = soldOut === 0 && low === 0
+    ? `All ${n} tracked stalls still have stock.`
+    : `${ok} of ${n} stalls fully stocked${low ? `, ${low} running low` : ""}${soldOut ? `, ${soldOut} sold out` : ""}.`;
+  $("summary").innerHTML = `<div class="shelf-head"><h2 style="margin:0">${esc(line)}</h2><span class="mute">${hhmm(INV.updatedAt)}</span></div>
+    <p class="mute" style="margin:6px 0 0">${n} of ${INV.totalBooths} stalls are reporting their stock. Tap a category below, or search for what you came for.</p>`;
+}
+
+function paintTabs() {
+  const cats = [...new Set(INV.rows.map(r => r.category))].sort((a, b) => a - b);
+  if (!cats.length) { $("tabs").innerHTML = ""; return; }
+  const all = `<button class="${tab === -1 ? "on" : ""}" onclick="setTab(-1)">All (${INV.rows.length})</button>`;
+  $("tabs").innerHTML = all + cats.map(k => {
+    const n = INV.rows.filter(r => r.category === k).length;
+    return `<button class="${tab === k ? "on" : ""}" onclick="setTab(${k})"><span class="sw" style="background:${CAT.categories[k].color}"></span>${esc(CAT.categories[k].name)} (${n})</button>`;
+  }).join("");
+}
+function setTab(k) { tab = k; paintTabs(); paint(); }
+
+function rowHTML(r) {
+  const out = r.status === "out", low = r.status === "low";
+  const cls = out ? "out" : low ? "low" : "ok";
+  return `<div class="item ${out ? "out" : ""}">
+    <div class="grow">
+      <div class="nm">${esc(r.item || r.booth)}</div>
+      <div class="sub">Stall ${esc(r.booth)} · ${esc(r.categoryName)}${r.open ? "" : " · closed right now"}</div>
+      <div class="bar ${cls}"><i style="width:${pct(r)}%"></i></div>
+    </div>
+    <div class="ct">
+      <b>${out ? "0" : r.left}</b>
+      <span>${out ? "sold out" : `of ${r.total} left`}</span>
+      ${stale(r) ? `<span class="stale">updated ${esc(ago(r.updatedAt))}</span>` : `<span>${esc(ago(r.updatedAt))}</span>`}
+    </div>
+  </div>`;
+}
+
+function paint() {
+  if (!INV) return;
+  const q = ($("find").value || "").trim().toLowerCase();
+  let rows = INV.rows.filter(r => tab === -1 || r.category === tab);
+  if (q) rows = rows.filter(r => (r.item || "").toLowerCase().includes(q) || r.booth.toLowerCase().includes(q) || r.categoryName.toLowerCase().includes(q));
+  if (!INV.rows.length) { $("list").innerHTML = `<div class="empty">Nothing to show yet. Check back once vendors start updating.</div>`; return; }
+  if (!rows.length) { $("list").innerHTML = `<div class="empty">Nothing matches “${esc(q)}”. Try a shorter word, or tap All.</div>`; return; }
+  // Sort so the shopper sees what they can actually buy first: in stock, then low, then sold out.
+  const rank = r => (r.status === "ok" ? 0 : r.status === "low" ? 1 : 2);
+  const byCat = {};
+  for (const r of rows) (byCat[r.category] = byCat[r.category] || []).push(r);
+  $("list").innerHTML = Object.keys(byCat).sort((a, b) => a - b).map(k => {
+    const list = byCat[k].sort((a, b) => rank(a) - rank(b) || a.booth.localeCompare(b.booth));
+    const name = CAT.categories[k].name, color = CAT.categories[k].color;
+    return `<div class="grp"><h3><span class="sw" style="background:${color}"></span>${esc(name)}</h3>${list.map(rowHTML).join("")}</div>`;
+  }).join("");
+}
+
+// Deep link: shelf.html?cat=2 opens straight on that category, which is what a booth QR poster should point at.
+function keepTab() {
+  const p = new URLSearchParams(location.search).get("cat");
+  if (p !== null && p !== "" && CAT && CAT.categories[+p]) setTab(+p);
+}
+
+live(refresh);
+</script>
+</body>
+</html>

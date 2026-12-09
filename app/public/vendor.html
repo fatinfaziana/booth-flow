@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vendor stock · JAFlow</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  .vrow{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+  .vrow:first-of-type{border-top:0}
+  .vrow .nm{font-weight:600;font-size:14px}
+  .vrow .sub{color:var(--mute);font-size:12px;margin-top:2px}
+  .vrow .ctl{display:flex;gap:6px;align-items:center;white-space:nowrap}
+  .vrow .ctl button{padding:7px 11px;min-width:40px}
+  .vrow input{width:64px;text-align:center;padding:7px 4px;font-variant-numeric:tabular-nums;font-weight:700}
+  .vrow.gone .nm{opacity:.55}
+  .pill{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;letter-spacing:.3px;text-transform:uppercase}
+  .pill.ok{background:color-mix(in srgb,var(--good) 16%,transparent);color:var(--good)}
+  .pill.low{background:color-mix(in srgb,var(--warn) 20%,transparent);color:var(--warn)}
+  .pill.out{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}
+  .pill.untracked{background:color-mix(in srgb,var(--mute) 18%,transparent);color:var(--mute)}
+  .field{display:flex;gap:8px;align-items:center;margin-top:6px}
+  .field label{font-size:12px;color:var(--mute);min-width:78px}
+  .field input{flex:1;padding:8px 10px}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="bar">
+    <div><small>JAFlow · vendor</small><h1>Stock at the stall</h1></div>
+    <div class="row"><span class="mute" id="clock"></span><a href="#" class="stafflink" onclick="signOut();return false">Sign out</a></div>
+  </header>
+
+  <div class="card">
+    <h2>One tap is the whole job</h2>
+    <p class="mute" style="margin:0">Press <b>−</b> or <b>+</b> each time you sell one, or type the number on the shelf. Visitors see the change immediately on the shelf page — that is the point of it.</p>
+    <div class="field"><label>This stall</label><select id="booth" onchange="refresh()"></select></div>
+  </div>
+
+  <div class="card" id="editor"></div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between"><b>All stalls</b><span class="mute" id="count"></span></div>
+    <div id="all" class="list" style="max-height:none"></div>
+  </div>
+
+  <p style="text-align:center;margin-top:8px"><a href="dashboard.html" class="stafflink">Organiser dashboard</a> · <a href="shelf.html" class="stafflink">See the visitor shelf</a></p>
+</main>
+<script src="common.js"></script>
+<script>
+let CAT = null, INV = null, me = "";
+
+const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "just now" : m < 60 ? m + " min ago" : Math.round(m / 60) + " h ago"; };
+
+async function refresh() {
+  if (!staffPin()) { location.href = "visit.html"; return; }
+  if (!CAT) CAT = await api("GET", "/api/config");
+  INV = await api("GET", "/api/inventory");
+  const sel = $("booth");
+  if (!sel.options.length) sel.innerHTML = CAT.booths.map(b => `<option value="${b.id}">${b.id} · ${esc(CAT.categories[b.category].name)}</option>`).join("");
+  me = sel.value || (CAT.booths[0] && CAT.booths[0].id);
+  $("clock").textContent = hhmm(Date.now());
+  paintEditor();
+  paintAll();
+}
+
+function paintEditor() {
+  const r = INV.rows.find(x => x.booth === me);
+  const cat = CAT.categories[(CAT.booths.find(b => b.id === me) || {}).category];
+  if (!r) {
+    $("editor").innerHTML = `<h2>${esc(me)} · ${esc(cat ? cat.name : "")}</h2>
+      <p class="mute">This stall isn't tracking stock yet. Start it with a name and how many you brought.</p>
+      <div class="field"><label>Item</label><input id="nItem" placeholder="e.g. Tote bag, large"></div>
+      <div class="field"><label>Brought today</label><input id="nTotal" type="number" min="0" value="40"></div>
+      <button class="primary block" style="margin-top:10px" onclick="start()">Start tracking</button>`;
+    return;
+  }
+  $("editor").innerHTML = `<div class="row" style="justify-content:space-between">
+      <div><div class="nm" style="font-weight:600">${esc(r.item)}</div><div class="sub mute">Stall ${esc(r.booth)} · ${esc(r.categoryName)}</div></div>
+      <span class="pill ${r.status}">${r.status === "out" ? "Sold out" : r.status === "low" ? "Running low" : "In stock"}</span></div>
+    <div style="display:flex;align-items:center;gap:14px;margin-top:14px">
+      <button style="font-size:22px;min-width:56px;padding:12px 0" onclick="bump(-1)">−</button>
+      <div style="text-align:center;flex:1"><div class="big">${r.left}</div><div class="mute">of ${r.total} left</div></div>
+      <button style="font-size:22px;min-width:56px;padding:12px 0" onclick="bump(1)">+</button>
+    </div>
+    <div class="field" style="margin-top:14px"><label>Count on shelf</label>
+      <input id="nLeft" type="number" min="0" value="${r.left}">
+      <button onclick="setTo()">Save</button></div>
+    <div class="field"><label>Restocked to</label>
+      <input id="nTotal" type="number" min="${r.left}" value="${r.total}">
+      <button onclick="restock()">Update</button></div>
+    <div class="field"><label>Item name</label>
+      <input id="nItem" value="${esc(r.item)}">
+      <button onclick="rename()">Rename</button></div>
+    <p class="mute" style="margin:10px 0 0">Last updated ${esc(ago(r.updatedAt))}${r.sample ? " · <b>demo figure</b>, replace it with your real count" : ""}.</p>`;
+}
+
+function paintAll() {
+  $("count").textContent = `${INV.tracked} of ${INV.totalBooths} tracking`;
+  $("all").innerHTML = CAT.booths.map(b => {
+    const r = INV.rows.find(x => x.booth === b.id);
+    const name = CAT.categories[b.category].name;
+    return `<div class="vrow ${r && r.status === "out" ? "gone" : ""}">
+      <div class="grow"><div class="nm">${esc(b.id)} · ${esc(name)}</div>
+        <div class="sub">${r ? esc(r.item) + " · " + r.left + " of " + r.total : "not tracking"}</div></div>
+      <div class="ctl"><span class="pill ${r ? r.status : "untracked"}">${r ? (r.status === "out" ? "out" : r.status === "low" ? "low" : "ok") : "—"}</span>
+        <a href="#" class="mute" onclick="pick('${b.id}');return false">edit</a></div>
+    </div>`;
+  }).join("");
+}
+function pick(id) { $("booth").value = id; me = id; paintEditor(); window.scrollTo(0, 0); }
+
+async function post(id, body) {
+  try { await api("POST", "/api/inventory/" + id, body); await refresh(); }
+  catch (e) { toast(e.message, true); }
+}
+const cur = () => INV.rows.find(x => x.booth === me);
+async function bump(d) { const r = cur(); if (!r) return; const left = Math.max(0, r.left + d); if (left === r.left) return; await post(me, { left }); }
+async function setTo() { await post(me, { left: +$("nLeft").value }); }
+async function restock() { await post(me, { left: cur().left, total: +$("nTotal").value }); }
+async function rename() { await post(me, { left: cur().left, item: $("nItem").value }); }
+async function start() {
+  const item = ($("nItem").value || "").trim(); if (!item) return toast("Give the item a name first.", true);
+  const total = +$("nTotal").value;
+  await post(me, { item, total, left: total });
+}
+
+live(refresh);
+</script>
+</body>
+</html>

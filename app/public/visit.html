@@ -12,6 +12,7 @@
     <div class="row"><span class="mute" id="clock"></span><a href="#" class="stafflink" onclick="staffSignIn();return false">Staff</a></div></header>
   <div class="card" id="crowd"></div>
   <div id="view"></div>
+  <p class="mute" style="text-align:center;margin-top:2px"><a href="shelf.html">What's left on the shelves</a> — live stock from every stall</p>
   <p class="mute" style="text-align:center">No name or phone number needed. Your ticket lives on this phone only.</p>
   <p style="text-align:center;margin-top:18px"><a href="#" class="stafflink" onclick="staffSignIn();return false">Event team sign-in</a></p>
 </main>
@@ -54,7 +55,8 @@ function render(st) {
     html = tk("Waiting list", "warn", `<div class="big" style="margin-top:6px">#${me.waitingPos}</div>
       <div class="mute">${me.waitingAhead} ${me.waitingAhead === 1 ? "person" : "people"} ahead of you.</div>
       <div style="margin-top:8px"><b>About ${hrs}</b><div class="mute">The floor is full right now. This is a live estimate: it shrinks as people leave.</div></div>
-      <div class="mute" style="margin-top:8px">Keep this page open and explore the mall. We'll buzz you when it's your turn, and you'll have ${Math.round((me.callWindowMinutes || 20))} minutes to reach any entry gate.</div>`)
+      <div class="mute" style="margin-top:8px">Keep this page open and explore the mall. We'll buzz you when it's your turn, and you'll have ${Math.round((me.callWindowMinutes || 20))} minutes to reach any entry gate.</div>
+      <a href="shelf.html" style="display:block;margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:10px;text-decoration:none;color:inherit"><b>While you wait: what's left on the shelves →</b><div class="mute">Live stock from every stall, so you don't walk across the mall for something already sold out.</div></a>`)
       + `<button class="bad block" onclick="cancelTicket()">Leave the waiting list</button>`;
   } else if (me.status === "called") {
     const left = Math.max(0, Math.ceil((me.callDeadline - Date.now()) / 60000));

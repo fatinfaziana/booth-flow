@@ -51,13 +51,13 @@ const slotStarts = () => { const out = [], step = SET.slotMinutes * MIN, h = hou
 let S;
 function fresh() {
   return { day: dayKey(), hours: eventHours(), seq: { B: 0, W: 0 }, boothSeq: {}, visitors: {}, bookings: {}, flows: [], gateOpen: {}, entryPaused: false,
-    booths: {}, log: [], capacity: SET.floorCapacity, version: 0 };
+    booths: {}, log: [], capacity: SET.floorCapacity, version: 0, sampleStock: false };
 }
 function load() {
   let s = null;
   try { s = JSON.parse(fs.readFileSync(STATE_FILE, "utf8")); } catch { /* first run */ }
   if (!s || s.day !== dayKey()) s = fresh();
-  for (const b of EVENT.booths) s.booths[b.id] = s.booths[b.id] || { current: null, served: 0, open: true };
+  for (const b of EVENT.booths) s.booths[b.id] = s.booths[b.id] || { current: null, served: 0, open: true, stock: null };
   s.flows = s.flows || []; s.gateOpen = s.gateOpen || {};
   return s;
 }
@@ -264,6 +264,65 @@ function boothAction(id, action) {
   }
 }
 
+/* ---------------- inventory ----------------
+   Stock is per booth, because a shopper decides "is the BV1 drinks stall still stocked" — not "is there
+   any drink left in the building". A booth with no record yet reports itself as untracked rather than as
+   sold out: a missing number must never read as a zero, the same rule the camera zones follow.
+   Nothing here is charged for or reserved. It is a shelf count, updated by the vendor, read by the queue. */
+const SAMPLE_STOCK = { BV: [72, 40], FA: [24, 12], BS: [36, 18], KT: [30, 20], HG: [48, 24], HL: [20, 15], GA: [40, 16], FS: [90, 30] };
+// A demo stock sheet, so the visitor page is not empty on a fresh deploy. Only ever written when the
+// organiser asks for it, so real vendor counts are never invented on their behalf.
+function sampleStock() {
+  for (const b of EVENT.booths) {
+    const st = S.booths[b.id];
+    if (st.stock && !st.stock.sample) continue;
+    const code = EVENT.categories[BOOTH[b.id].category].code;
+    const [start, left] = SAMPLE_STOCK[code] || [30, 15];
+    st.stock = { item: `${EVENT.categories[BOOTH[b.id].category].name} — ${b.id}`, total: start, left, unit: "items", updatedAt: Date.now(), sample: true };
+  }
+}
+function setStock(id, body) {
+  const st = S.booths[id] || fail(404, "Unknown booth.");
+  const left = Math.round(Number(body.left));
+  if (!Number.isFinite(left) || left < 0) fail(400, "Stock left must be zero or more.");
+  if (left > 99999) fail(400, "That stock count looks wrong (over 99,999).");
+  const prev = st.stock || { total: left, item: body.item || id, unit: body.unit || "items" };
+  const total = body.total === undefined ? Math.max(prev.total || 0, left) : Math.round(Number(body.total));
+  if (!Number.isFinite(total) || total < left) fail(400, "Stock received cannot be less than what is left.");
+  const item = body.item === undefined ? prev.item : String(body.item).slice(0, 60).trim() || prev.item;
+  const unit = body.unit === undefined ? prev.unit || "items" : String(body.unit).slice(0, 20);
+  const sold = Math.max(0, (prev.left || 0) - left);
+  st.stock = { item, total, left, unit, updatedAt: Date.now(), sample: false };
+  changed(`${id}: ${item} — ${left} of ${total} left`);
+  return st.stock;
+}
+// How many are left, said the way a shopper would say it. "Low" is the only judgement we make, and it is
+// tied to how many people a typical group is, so the warning means something rather than being a colour.
+function stockStatus(left, total) {
+  if (left <= 0) return "out";
+  if (total && left / total <= 0.15) return "low";
+  return "ok";
+}
+function boothStockView(id) {
+  const st = S.booths[id];
+  if (!st) fail(404, "Unknown booth.");
+  const b = BOOTH[id], cat = EVENT.categories[b.category];
+  const s = st.stock;
+  return { booth: id, category: b.category, categoryName: cat.name, color: cat.color, open: st.open,
+    tracked: !!s, item: s ? s.item : null, total: s ? s.total : null, left: s ? s.left : null,
+    unit: s ? s.unit : null, status: s ? stockStatus(s.left, s.total) : "untracked",
+    updatedAt: s ? s.updatedAt : null, sample: s ? !!s.sample : false };
+}
+// The visitor's shelf. One row per booth that is tracking stock, grouped by category on the client.
+// `lowest` lets the page answer the only question that matters — "is anything I want still there?" — in one line.
+function inventoryView() {
+  const rows = EVENT.booths.map(b => boothStockView(b.id)).filter(r => r.tracked);
+  const totalLeft = rows.reduce((t, r) => t + r.left, 0);
+  return { rows, tracked: rows.length, totalBooths: EVENT.booths.length, totalLeft,
+    outCount: rows.filter(r => r.status === "out").length, lowCount: rows.filter(r => r.status === "low").length,
+    updatedAt: Date.now(), version: S.version };
+}
+
 /* ---------------- views ---------------- */
 function boothState(id) {
   const st = S.booths[id], cur = st.current && S.bookings[st.current];
@@ -445,7 +504,14 @@ const ROUTES = [
     changed(`${g.name} ${m[2] === "open" ? "opened" : "closed"} by the organiser`); return { ok: true }; })],
   ["POST", /^\/api\/admin\/entry\/(pause|resume)$/, staff((q, b, m) => {
     S.entryPaused = m[1] === "pause"; changed(S.entryPaused ? "Entry PAUSED by the organiser: no check-ins, nobody called" : "Entry resumed by the organiser"); tick(); return { ok: true }; })],
-  ["POST", "/api/admin/reset", staff(() => { const old = S; S = fresh(); for (const b of EVENT.booths) S.booths[b.id] = { current: null, served: 0, open: true }; S.version = old.version + 1; changed("Demo reset: all tickets cleared"); return { ok: true }; })],
+  ["POST", "/api/admin/reset", staff(() => { const old = S; S = fresh(); for (const b of EVENT.booths) S.booths[b.id] = { current: null, served: 0, open: true, stock: null }; S.version = old.version + 1; changed("Demo reset: all tickets cleared"); return { ok: true }; })],
+  // Inventory. Vendors keep it current; visitors read it while they wait. Deliberately public and read-only,
+  // because its whole value is that a shopper standing in a queue can see whether the thing they came for
+  // is still on the shelf before they commit to the walk.
+  ["GET", "/api/inventory", () => inventoryView()],
+  ["POST", "/api/admin/sample-stock", staff(() => { sampleStock(); changed("Demo stock sheet loaded for every booth"); return inventoryView(); })],
+  ["GET", /^\/api\/inventory\/([\w-]+)$/, (q, b, m) => boothStockView(m[1])],
+  ["POST", /^\/api\/inventory\/([\w-]+)$/, staff((q, b, m) => { setStock(m[1], b); return boothStockView(m[1]); })],
 ];
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon" };
 

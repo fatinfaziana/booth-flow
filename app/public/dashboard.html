@@ -84,6 +84,10 @@ tr.click{cursor:pointer}tr.click:hover{background:color-mix(in srgb,var(--mute) 
   <section data-tab="log" hidden>
     <div class="card"><h2>Activity</h2><div id="log" class="list mute" style="max-height:560px"></div></div>
     <div class="card row"><span class="grow mute">Clear every ticket, number and flow record (for demos only).</span><button class="bad" onclick="resetAll()">Reset demo</button></div>
+    <div class="card"><h2>Inventory</h2>
+      <p class="mute" style="margin:0 0 8px">Vendors update their own shelf counts on the vendor page; visitors see them live while they queue. Load a demo sheet only if the stalls haven't started counting yet — it overwrites nothing a vendor has entered.</p>
+      <div class="row"><a href="vendor.html" class="stafflink">Vendor stock page</a><span class="mute">·</span><a href="shelf.html" class="stafflink">What visitors see</a><span class="grow"></span><button onclick="loadSample()">Load demo stock</button></div>
+    </div>
   </section>
 </main>
 <script src="common.js"></script>
@@ -248,6 +252,7 @@ async function refresh() {
 }
 $("capForm").onsubmit = async e => { e.preventDefault(); try { await api("POST", "/api/admin/capacity", { capacity: +$("cap").value }); toast("Floor limit updated"); $("cap").blur(); } catch (err) { toast(err.message, true); } };
 async function resetAll() { if (!confirm("Clear all tickets, numbers and flow records?")) return; try { await api("POST", "/api/admin/reset"); toast("Reset"); } catch (e) { toast(e.message, true); } }
+async function loadSample() { if (!confirm("Load a demo stock sheet for every stall?")) return; try { const r = await api("POST", "/api/admin/sample-stock"); toast(`Demo stock loaded for ${r.tracked} stalls`); } catch (e) { toast(e.message, true); } }
 staffGate(async () => { CFG = await api("GET", "/api/config"); setTab(tab); live(refresh); });
 </script>
 </body>

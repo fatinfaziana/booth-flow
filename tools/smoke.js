@@ -119,6 +119,30 @@ async function main() {
       `clearMinutes ${st.clearMinutes} for ${st.outsidePeople} outside`);
     ok("cannot-clear flag is a boolean", typeof st.queueCannotClear === "boolean", `queueCannotClear ${st.queueCannotClear}`);
 
+    // Inventory: a vendor's shelf count is read by visitors, so the two rules that matter are that a
+    // missing count never reads as zero, and that nobody without the staff PIN can change it.
+    console.log("\nShelf counts");
+    const empty = (await call("GET", "/api/inventory")).body;
+    ok("untracked booths are not reported as sold out", empty.tracked === 0 && empty.outCount === 0,
+      `${empty.tracked} tracked, ${empty.outCount} out`);
+    const nopin = await fetch(BASE + "/api/inventory/BV1", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ left: 5 }) });
+    ok("only staff can change stock", nopin.status === 401, `HTTP ${nopin.status}`);
+    await call("POST", "/api/admin/sample-stock");
+    const sample = (await call("GET", "/api/inventory")).body;
+    ok("demo stock covers every booth", sample.tracked === sample.totalBooths, `${sample.tracked} of ${sample.totalBooths}`);
+    const low = (await call("POST", "/api/inventory/BV1", { left: 4 })).body;
+    ok("low stock is flagged", low.status === "low", `${low.left}/${low.total} -> ${low.status}`);
+    const out = (await call("POST", "/api/inventory/BV1", { left: 0 })).body;
+    ok("zero stock reads as sold out", out.status === "out", `-> ${out.status}`);
+    const bad = await call("POST", "/api/inventory/BV1", { left: -2 });
+    ok("negative stock is refused", bad.status === 400, `HTTP ${bad.status}`);
+    const over = await call("POST", "/api/inventory/BV1", { left: 50, total: 10 });
+    ok("stock received cannot be below what is left", over.status === 400, `HTTP ${over.status}`);
+    await call("POST", "/api/inventory/BV1", { left: 30, total: 40 });
+    await call("POST", "/api/admin/sample-stock");
+    const kept = (await call("GET", "/api/inventory/BV1")).body;
+    ok("demo sheet never overwrites a real count", kept.left === 30 && kept.sample === false, `${kept.left}, sample ${kept.sample}`);
+
     console.log("\nRestart keeps the day");
     const before = (await call("GET", "/api/admin")).body.totals.tickets;
     child.kill("SIGTERM");
