@@ -8,8 +8,11 @@
 <style>
   .shelf-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
   .q{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
-  .q input{flex:1;min-width:150px}
-  .q select{max-width:100%;flex:1;min-width:150px;padding:9px 10px;font-weight:600}
+  .q input{flex:1 1 100%;min-width:0}
+  /* Two dropdowns side by side, then search on its own line: on a phone the pair stays readable
+     and neither select has to shrink to an unreadable width. */
+  .q select{flex:1 1 0;min-width:0;max-width:100%;padding:9px 10px;font-weight:600;text-overflow:ellipsis}
+  .q select#cat{flex:0 1 42%}
   .grp{margin-bottom:14px}
   .grp h3{font-size:13px;margin:0 0 6px;color:var(--mute);font-weight:600;letter-spacing:.3px;text-transform:uppercase;display:flex;align-items:center;gap:6px}
   .stall{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px}
@@ -31,9 +34,6 @@
   .bar.low i{background:var(--warn)}
   .bar.out i{background:var(--bad);width:0!important}
   .stale{color:var(--warn);font-size:11px}
-  .tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-bottom:10px;-webkit-overflow-scrolling:touch}
-  .tabs button{white-space:nowrap;border-radius:999px;padding:6px 12px;font-size:13px}
-  .tabs button.on{background:var(--ink);color:var(--panel);border-color:var(--ink)}
   .empty{padding:20px 0;text-align:center;color:var(--mute);font-size:14px}
   .legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:12px;color:var(--mute)}
   .legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;vertical-align:1px}
@@ -55,10 +55,10 @@
 
   <div class="card">
     <div class="q">
+      <select id="cat" onchange="setTab(this.value === '' ? -1 : +this.value)"></select>
       <select id="vendor" onchange="setVendor(this.value)"></select>
       <input id="find" type="search" placeholder="Find a product or a vendor" oninput="paint()" autocomplete="off">
     </div>
-    <div class="tabs" id="tabs"></div>
     <div id="list"></div>
     <div class="legend">
       <span><i style="background:var(--good)"></i>In stock</span>
@@ -93,23 +93,42 @@ async function refresh() {
   INV = await api("GET", "/api/inventory");
   $("clock").textContent = hhmm(Date.now());
   paintSummary();
+  paintCats();
   paintVendors();
-  paintTabs();
   paint();
   if (firstPaint) { firstPaint = false; keepTab(); }
 }
 
-// One vendor, picked by name, in the order the shopper would meet them: by category, then by stall.
-// The list only carries vendors that are actually reporting stock, so it never offers an empty page.
+// Two dropdowns, category then vendor, so the shopper narrows in the order they think: "something to eat,
+// from that stall" — not by hunting a long list. Picking a category re-writes the vendor list to only that
+// category, which is what makes the second dropdown feel like a drill-down rather than a duplicate filter.
+function paintCats() {
+  const cats = [...new Set(INV.rows.map(r => r.category))].sort((a, b) => a - b);
+  const sel = $("cat");
+  sel.innerHTML = `<option value="">All categories (${INV.rows.length})</option>` +
+    cats.map(k => {
+      const n = INV.rows.filter(r => r.category === k).length;
+      return `<option value="${k}">${esc(CAT.categories[k].name)} (${n})</option>`;
+    }).join("");
+  sel.value = tab === -1 ? "" : String(tab);
+}
+
+// The vendor list only carries vendors that are actually reporting stock, and only those inside the
+// chosen category, so it never offers a combination that lands on an empty page.
 function paintVendors() {
   const sel = $("vendor");
-  const opts = INV.rows.slice().sort((a, b) => a.category - b.category || a.booth.localeCompare(b.booth));
+  const opts = INV.rows
+    .filter(r => tab === -1 || r.category === tab)
+    .sort((a, b) => a.category - b.category || a.booth.localeCompare(b.booth));
   const keep = vendor;
   sel.innerHTML = `<option value="">All vendors (${opts.length})</option>` +
-    opts.map(r => `<option value="${r.booth}">${esc(r.vendor)} — ${esc(r.categoryName)}${r.sample ? " (sample)" : ""}</option>`).join("");
-  if (keep && opts.some(r => r.booth === keep)) sel.value = keep; else vendor = "";
+    opts.map(r => `<option value="${r.booth}">${esc(r.vendor)}${tab === -1 ? " — " + esc(r.categoryName) : ""}${r.sample ? " (sample)" : ""}</option>`).join("");
+  // A vendor that isn't in the new category can't stay selected, so it is cleared and the dropdown is
+  // written back from `vendor` — the select and the list must never disagree about what is filtered.
+  if (!(keep && opts.some(r => r.booth === keep))) vendor = "";
+  sel.value = vendor;
 }
-function setVendor(id) { vendor = id || ""; paint(); }
+function setVendor(id) { vendor = id || ""; $("vendor").value = vendor; paint(); }
 
 function paintSummary() {
   const n = INV.tracked, skus = INV.skuCount || 0;
@@ -126,16 +145,7 @@ function paintSummary() {
     + (INV.sampleStalls ? `<p class="mute" style="margin:6px 0 0"><b>${INV.sampleStalls} of ${n} stalls are showing sample figures</b> while their vendor sets up — treat those counts as an example, not a promise.</p>` : "");
 }
 
-function paintTabs() {
-  const cats = [...new Set(INV.rows.map(r => r.category))].sort((a, b) => a - b);
-  if (!cats.length) { $("tabs").innerHTML = ""; return; }
-  const all = `<button class="${tab === -1 ? "on" : ""}" onclick="setTab(-1)">All (${INV.rows.length})</button>`;
-  $("tabs").innerHTML = all + cats.map(k => {
-    const n = INV.rows.filter(r => r.category === k).length;
-    return `<button class="${tab === k ? "on" : ""}" onclick="setTab(${k})"><span class="sw" style="background:${CAT.categories[k].color}"></span>${esc(CAT.categories[k].name)} (${n})</button>`;
-  }).join("");
-}
-function setTab(k) { tab = k; paintTabs(); paint(); }
+function setTab(k) { tab = k; paintCats(); paintVendors(); paint(); }
 
 function skuHTML(i) {
   const out = i.status === "out", low = i.status === "low";
@@ -153,14 +163,15 @@ function skuHTML(i) {
   </div>`;
 }
 
-function stallHTML(r) {
+function stallHTML(r, items) {
+  const shown = items || r.items;
   return `<div class="stall ${r.open ? "" : "off"}">
     <div class="top">
       <div><div class="vn">${esc(r.vendor)}${r.sample ? '<span class="sample">Sample</span>' : ""}</div>
-        <div class="sub">Stall ${esc(r.booth)} · ${r.count} product${r.count === 1 ? "" : "s"}${r.open ? "" : " · closed right now"}</div></div>
+        <div class="sub">Stall ${esc(r.booth)} · ${shown.length} product${shown.length === 1 ? "" : "s"}${r.open ? "" : " · closed right now"}</div></div>
       <span class="pill ${r.status}">${word(r.status)}</span>
     </div>
-    ${r.items.map(skuHTML).join("")}
+    ${shown.map(skuHTML).join("")}
     ${stale(r.updatedAt) ? `<div class="stale" style="margin-top:6px">Stall last updated ${esc(ago(r.updatedAt))}</div>` : ""}
   </div>`;
 }
@@ -172,22 +183,32 @@ function paint() {
   if (vendor) rows = rows.filter(r => r.booth === vendor);
   // Searching matches a vendor, its stall, or any of its products. The whole stall is kept when one
   // product matches, because "the large tote is sold out, the small one isn't" is the answer they need.
+  // Once a vendor is chosen the products narrow too, so "what does this stall sell" is answered by
+  // exactly those rows and nothing else.
   if (q) rows = rows.filter(r => r.booth.toLowerCase().includes(q) || r.vendor.toLowerCase().includes(q)
     || r.categoryName.toLowerCase().includes(q) || r.items.some(i => i.name.toLowerCase().includes(q)));
   if (!INV.rows.length) { $("list").innerHTML = `<div class="empty">Nothing to show yet. Check back once vendors start updating.</div>`; return; }
   if (!rows.length) { $("list").innerHTML = `<div class="empty">Nothing matches “${esc(q || vendor)}”. Try a shorter word, or pick All vendors.</div>`; return; }
+  // A chosen vendor shows only the products it actually sells; search narrows those rows further.
+  const itemsFor = r => {
+    if (!vendor) return r.items;
+    if (!q) return r.items;
+    const hits = r.items.filter(i => i.name.toLowerCase().includes(q));
+    return hits.length ? hits : r.items;
+  };
   const rank = r => (r.status === "ok" ? 0 : r.status === "low" || r.status === "partial" ? 1 : 2);
   const byCat = {};
   for (const r of rows) (byCat[r.category] = byCat[r.category] || []).push(r);
   $("list").innerHTML = Object.keys(byCat).sort((a, b) => a - b).map(k => {
     const list = byCat[k].sort((a, b) => rank(a) - rank(b) || a.booth.localeCompare(b.booth));
     const name = CAT.categories[k].name, color = CAT.categories[k].color;
-    return `<div class="grp"><h3><span class="sw" style="background:${color}"></span>${esc(name)}</h3>${list.map(stallHTML).join("")}</div>`;
+    return `<div class="grp"><h3><span class="sw" style="background:${color}"></span>${esc(name)}</h3>${list.map(r => stallHTML(r, itemsFor(r))).join("")}</div>`;
   }).join("");
 }
 
 // Deep link: shelf.html?cat=2 opens straight on that category, which is what a booth QR poster should point at.
 // shelf.html?vendor=FA1 does the same for one stall, so a vendor can print their own code.
+// With both set, the category dropdown drives the vendor dropdown first, then the vendor is applied.
 function keepTab() {
   const q = new URLSearchParams(location.search);
   const p = q.get("cat");
