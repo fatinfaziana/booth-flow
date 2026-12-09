@@ -108,6 +108,17 @@ async function main() {
     }
     ok("ticket flooding is rate limited", refused > 0, `${refused} of 20 refused`);
 
+    // The queue-depth number the organiser relies on must count everyone outside the door, not just the
+    // formal waiting list. Called-but-not-yet-scanned walk-ins hold places, so ignoring them reported a
+    // 180-person queue as "0 minutes to clear" — the exact situation a busy weekend produces.
+    console.log("\nQueue depth is honest");
+    const st = (await call("GET", "/api/admin")).body;
+    ok("queue counts called + waiting people", st.outsidePeople === (st.calledPeople || 0) + (st.waitingPeople || 0),
+      `outside ${st.outsidePeople} = called ${st.calledPeople} + waiting ${st.waitingPeople}`);
+    ok("clear time derived from people outside", st.clearMinutes >= 0 && (st.outsidePeople === 0) === (st.clearMinutes === 0),
+      `clearMinutes ${st.clearMinutes} for ${st.outsidePeople} outside`);
+    ok("cannot-clear flag is a boolean", typeof st.queueCannotClear === "boolean", `queueCannotClear ${st.queueCannotClear}`);
+
     console.log("\nRestart keeps the day");
     const before = (await call("GET", "/api/admin")).body.totals.tickets;
     child.kill("SIGTERM");

@@ -205,7 +205,21 @@ async function refresh() {
   A = await api("GET", "/api/admin");
   const now = Date.now(), t = A.totals, f = A.flow;
   $("ev").textContent = A.name; $("clock").textContent = hhmm(A.now) + (A.demo ? " · demo day" : "");
-  $("crowd").innerHTML = meter(A) + `<div class="mute" style="margin-top:6px">${A.entryPaused ? "<b style='color:var(--bad)'>ENTRY PAUSED</b> · " : ""}${A.reserved} places kept for bookings · room for ${A.room} more</div>`;
+  // How long the waiting list would take to clear at the current outflow. On a busy day this is the
+  // number that matters: a list that takes longer than the event has left is not a queue, it's a promise
+  // the event cannot keep, and the organiser should know before visitors start complaining.
+  const clearMin = A.clearMinutes || 0;
+  const clearTxt = clearMin >= 60 ? `${Math.floor(clearMin / 60)} h ${clearMin % 60} min` : `${clearMin} min`;
+  // Two different alarms. "Deep" means the list is long but the day still has room. "Cannot clear" means the
+  // clock has run out: at the current outflow the back of the queue will not get in before closing, so the
+  // organiser must stop taking walk-ins and tell people to come back rather than leave them standing there.
+  const queueWarn = A.queueCannotClear
+    ? `<div class="mute" style="margin-top:6px;color:var(--bad)"><b>Queue cannot clear before closing (${clearTxt} of queue, ${A.outsidePeople} people outside).</b> Pause walk-ins now and tell new arrivals to come back — the back of this line will not get in.</div>`
+    : (A.waiting > 0 && clearMin > 90
+      ? `<div class="mute" style="margin-top:6px;color:var(--bad)"><b>Queue is ${clearTxt} deep.</b> Consider pausing walk-ins and pushing booked slots.</div>`
+      : "");
+  $("crowd").innerHTML = meter(A) + `<div class="mute" style="margin-top:6px">${A.entryPaused ? "<b style='color:var(--bad)'>ENTRY PAUSED</b> · " : ""}${A.reserved} places kept for bookings · room for ${A.room} more</div>`
+    + (A.outsidePeople ? `<div class="mute" style="margin-top:4px">Outside the door: ${A.outsidePeople} people (${A.calledPeople} called to the gate${A.waitingPeople ? `, ${A.waitingPeople} waiting in ${A.waiting} groups` : ""}) · about ${clearTxt} to clear</div>` : "") + queueWarn;
   if (document.activeElement !== $("cap")) $("cap").value = A.capacity;
   $("pauseBtn").textContent = A.entryPaused ? "Resume entry" : "Pause entry"; $("pauseBtn").classList.toggle("on", A.entryPaused);
   $("kpis").innerHTML = [[A.headcount, `people on the floor (${t.inside} tickets)`], [f.totalIn, "people entered today"], [f.totalOut, "people left today"], [A.room, "room for more people"],

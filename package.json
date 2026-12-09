@@ -8,6 +8,7 @@
   "scripts": {
     "start": "node app/server.js",
     "export-layout": "node tools/export-event.js",
-    "test": "node tools/smoke.js"
+    "test": "node tools/queue-rules.js && node tools/smoke.js",
+    "test:busy": "node tools/loadtest.js"
   }
 }

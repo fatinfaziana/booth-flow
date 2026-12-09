@@ -50,7 +50,11 @@ function render(st) {
     html = tk("Entry booked", "blue", `<div style="margin-top:6px"><b>${me.slotLabel}</b></div><div class="mute">${early ? `Show this number at any entry gate from ${hhmm(me.earliestEntry)}. Until then, enjoy the mall.` : "You can enter now. Show this number at any entry gate."}</div>${qrBlock("Show this QR code at any entry gate.")}`)
       + `<button class="bad block" onclick="cancelTicket()">Cancel my booking</button>`;
   } else if (me.status === "waiting") {
-    html = tk("Waiting list", "warn", `<div class="big" style="margin-top:6px">#${me.waitingPos}</div><div class="mute">The event floor is full. Keep this page open and explore the mall. We'll call your number when there's room.</div>`)
+    const hrs = me.waitMin >= 60 ? `${Math.floor(me.waitMin / 60)} h ${me.waitMin % 60 ? me.waitMin % 60 + " min" : ""}` : `${me.waitMin} min`;
+    html = tk("Waiting list", "warn", `<div class="big" style="margin-top:6px">#${me.waitingPos}</div>
+      <div class="mute">${me.waitingAhead} ${me.waitingAhead === 1 ? "person" : "people"} ahead of you.</div>
+      <div style="margin-top:8px"><b>About ${hrs}</b><div class="mute">The floor is full right now. This is a live estimate: it shrinks as people leave.</div></div>
+      <div class="mute" style="margin-top:8px">Keep this page open and explore the mall. We'll buzz you when it's your turn, and you'll have ${Math.round((me.callWindowMinutes || 20))} minutes to reach any entry gate.</div>`)
       + `<button class="bad block" onclick="cancelTicket()">Leave the waiting list</button>`;
   } else if (me.status === "called") {
     const left = Math.max(0, Math.ceil((me.callDeadline - Date.now()) / 60000));
@@ -71,13 +75,14 @@ function renderStart(st) {
   const now = Date.now();
   const slots = CFG.slots.filter(s => s.t + CFG.slotMinutes * 60000 > now);   // only slots that haven't ended
   const max = CFG.maxGroupSize || 6;
+  const full = !(st.room >= party && !st.waiting);
   $("view").innerHTML = msg + `
     <div class="card"><h2>How many people?</h2><p class="mute">One ticket covers your whole group. Everyone enters and leaves together.</p>
       <div class="row">${Array.from({ length: max }, (_, i) => i + 1).map(n => `<button class="${n === party ? "primary" : ""}" style="min-width:46px" onclick="setParty(${n})">${n}</button>`).join("")}</div></div>
     <div class="card"><h2>Walk in now</h2>
-      <p class="mute">${st.room >= party && !st.waiting ? "There's room right now. Get a number and show it at any entry gate." : "The floor is full right now. You'll get a waiting number and we'll call you when there's room. You can keep shopping meanwhile."}</p>
-      <button class="primary block" onclick="getTicket({type:'walkin',party})">${st.room >= party && !st.waiting ? "Get my entry number" : "Join the waiting list"}</button></div>
-    <div class="card"><h2>Or book an entry time</h2><p class="mute">Pick a ${CFG.slotMinutes}-minute window. Your place is kept for you.</p>
+      <p class="mute">${full ? `The floor is full right now (${st.headcount} / ${st.capacity}). ${st.waiting ? st.waiting + " groups are already waiting." : ""} You'll get a waiting number and we'll buzz you when there's room. You can keep shopping meanwhile.` : "There's room right now. Get a number and show it at any entry gate."}</p>
+      <button class="primary block" onclick="getTicket({type:'walkin',party})">${full ? "Join the waiting list" : "Get my entry number"}</button></div>
+    <div class="card"><h2>Or book an entry time</h2><p class="mute">Pick a ${CFG.slotMinutes}-minute window. Your place is kept for you, so you can skip the waiting list entirely.</p>
       <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:6px">${slots.slice(0, 24).map(s => {
         const left = s.cap - s.booked;
         return `<button ${left < party ? "disabled" : ""} onclick="getTicket({type:'booked',slot:${s.t},party})">${s.label}<br><span class="mute" style="font-weight:500">${left < party ? (left <= 0 ? "full" : left + " places") : left + " places left"}</span></button>`;

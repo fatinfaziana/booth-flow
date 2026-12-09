@@ -33,14 +33,19 @@ const pad = (n, w = 4) => String(n).padStart(w, "0");
 const hhmm = t => { const d = new Date(t); return pad(d.getHours(), 2) + ":" + pad(d.getMinutes(), 2); };
 const dayKey = () => new Date().toDateString();
 function todayAt(s) { const [h, m] = s.split(":").map(Number); const d = new Date(); d.setHours(h, m, 0, 0); return d.getTime(); }
+// Outside opening hours the app runs a 12-hour demo day from now, so it can be tried any time.
+// This is recomputed rather than frozen at boot: a server started at 08:00 must still switch to the
+// real 10:00–22:00 day once 09:00 arrives, and a day rollover must not lock it into demo mode.
 function eventHours() {
   const now = Date.now(), step = SET.slotMinutes * MIN;
   let open = todayAt(SET.open), close = todayAt(SET.close), demo = false;
-  // outside opening hours: run a 12-hour demo day starting now, so the system can be tried any time
   if (now < open - 60 * MIN || now >= close) { open = Math.floor(now / step) * step; close = open + 12 * 60 * MIN; demo = true; }
   return { open, close, demo };
 }
-const slotStarts = () => { const out = [], step = SET.slotMinutes * MIN; for (let t = S.hours.open; t < S.hours.close; t += step) out.push(t); return out; };
+// The opening hours in force right now. S.hours is a snapshot from when the day started; reading it
+// directly would leave a server that booted at 08:00 in demo mode all day.
+const hoursNow = () => (S.hours = eventHours());
+const slotStarts = () => { const out = [], step = SET.slotMinutes * MIN, h = hoursNow(); for (let t = h.open; t < h.close; t += step) out.push(t); return out; };
 
 /* ---------------- state ---------------- */
 let S;
@@ -79,6 +84,16 @@ function reserved() {
 const calledWalkins = () => sumPeople(visitors().filter(v => v.type === "walkin" && v.status === "called"));
 const room = () => S.capacity - headcount() - reserved() - calledWalkins();
 const waitingList = () => visitors().filter(v => v.status === "waiting").sort((a, b) => a.createdAt - b.createdAt);
+// How long a waiting group can expect to wait. The floor only frees up when someone checks out, so the
+// honest estimate is "people ahead of me, divided by the rate people actually leave". On a full floor that
+// rate is capacity / maxStay (300 people per 3 h = 100 an hour). Never promise faster than that.
+function waitEstimate(v) {
+  const wl = waitingList(), idx = wl.indexOf(v);
+  if (idx < 0) return null;
+  const ahead = sumPeople(wl.slice(0, idx));
+  const outflowPerHour = Math.max(1, S.capacity / (MAX_STAY / 60));
+  return Math.max(1, Math.round(ahead / outflowPerHour * 60));
+}
 const bookedIn = slot => sumPeople(visitors().filter(v => v.type === "booked" && v.slot === slot && v.status !== "cancelled"));
 
 class HttpError extends Error { constructor(code, msg) { super(msg); this.code = code; } }
@@ -86,7 +101,11 @@ const fail = (code, msg) => { throw new HttpError(code, msg); };
 
 // every few seconds: expire no-shows, then call waiting walk-ins while there is room
 function tick() {
-  if (S.day !== dayKey()) { S = load(); changed("New day: tickets reset"); return; }
+  if (S.day !== dayKey()) { S = load(); S.hours = eventHours(); changed("New day: tickets reset"); return; }
+  // opening hours can change while the server runs (a demo morning becoming the real event, or the
+  // event closing). Recompute so slots and the "demo day" badge always match the clock.
+  const h = eventHours();
+  if (h.demo !== S.hours.demo || h.open !== S.hours.open) { S.hours = h; changed(); }
   const now = Date.now(), step = SET.slotMinutes * MIN; let ch = false;
   for (const v of visitors()) {
     if (v.type === "booked" && v.status === "booked" && now > v.slot + step + SET.graceMinutes * MIN) { v.status = "expired"; log(`${v.code} missed their ${hhmm(v.slot)} entry slot`); ch = true; }
@@ -259,9 +278,36 @@ function slotsView() {
   });
 }
 function status() {
-  return { name: SET.eventName, now: Date.now(), demo: S.hours.demo, capacity: S.capacity, headcount: headcount(), reserved: reserved(),
-    room: Math.max(0, room()), waiting: waitingList().length, called: visitors().filter(v => v.status === "called").map(v => v.code + (people(v) > 1 ? ` (${people(v)})` : "")),
+  const h = hoursNow();
+  return { name: SET.eventName, now: Date.now(), demo: h.demo, opensAt: h.open, closesAt: h.close, capacity: S.capacity, headcount: headcount(), reserved: reserved(),
+    room: Math.max(0, room()), waiting: waitingList().length, waitingPeople: sumPeople(waitingList()), clearMinutes: queueClearMinutes(),
+    outsidePeople: outsidePeople(), calledPeople: calledWalkins(), queueCannotClear: queueCannotClear(),
+    called: visitors().filter(v => v.status === "called").map(v => v.code + (people(v) > 1 ? ` (${people(v)})` : "")),
     booths: EVENT.booths.map(b => boothState(b.id)), version: S.version };
+}
+// How long the whole outside queue needs to clear, in minutes. On a busy weekend this is the number that
+// tells the organiser whether the queue is a queue or a broken promise: if it cannot clear before closing,
+// the people at the back will never get in and should be told so rather than left waiting.
+// It counts everyone still outside the door: those already called (holding a place, about to walk in) plus
+// the waiting list behind them. Counting only the waiting list understates the queue badly, because on a
+// busy afternoon most of it has already been called and is simply in transit to the gate.
+function queueClearMinutes() {
+  const ahead = sumPeople(waitingList()) + calledWalkins();
+  if (!ahead) return 0;
+  const outflowPerHour = Math.max(1, S.capacity / (MAX_STAY / 60));
+  return Math.round(ahead / outflowPerHour * 60);
+}
+// Everyone outside the door, in the order they will be let in: called first (they hold a place), then waiting.
+const outsidePeople = () => sumPeople(waitingList()) + calledWalkins();
+// True when the queue cannot physically clear before closing time. The organiser needs to hear this early,
+// while there is still time to pause walk-ins or tell people to come back tomorrow.
+// An empty queue is never a problem, however late it is: without that guard, "0 minutes of queue" late in
+// the day compares as greater than a negative margin and raises a false alarm every evening.
+function queueCannotClear() {
+  const clear = queueClearMinutes();
+  if (!clear) return false;
+  const h = hoursNow(), leftMin = Math.max(0, (h.close - Date.now()) / MIN);
+  return clear > leftMin - 30;
 }
 function visitorView(id) {
   const v = getVisitor(id), wl = waitingList(), step = SET.slotMinutes * MIN;
@@ -273,7 +319,8 @@ function visitorView(id) {
   });
   return { id: v.id, code: v.code, type: v.type, party: people(v), status: v.status, leftHow: v.leftHow || null, inAt: v.inAt || null,
     autoOutAt: v.inAt ? v.inAt + MAX_STAY * MIN : null, maxStayMinutes: MAX_STAY, slot: v.slot, slotLabel: v.slot ? `${hhmm(v.slot)}–${hhmm(v.slot + step)}` : null,
-    waitingPos: v.status === "waiting" ? wl.indexOf(v) + 1 : null, callDeadline: v.calledAt ? v.calledAt + SET.callWindowMinutes * MIN : null,
+    waitingPos: v.status === "waiting" ? wl.indexOf(v) + 1 : null, waitingAhead: v.status === "waiting" ? sumPeople(wl.slice(0, wl.indexOf(v))) : null,
+    waitMin: v.status === "waiting" ? waitEstimate(v) : null, callWindowMinutes: SET.callWindowMinutes, callDeadline: v.calledAt ? v.calledAt + SET.callWindowMinutes * MIN : null,
     earliestEntry: v.slot ? v.slot - SET.earlyMinutes * MIN : null, maxActiveBookings: SET.maxActiveBookings, bookings };
 }
 function lanUrls() {
@@ -463,7 +510,8 @@ server.listen(PORT, HOST, () => {
   console.log(`JAFlow ticket system for "${SET.eventName}"`);
   console.log(`  This computer:  http://localhost:${PORT}`);
   for (const u of lanUrls()) console.log(`  Phones on the same Wi-Fi:  ${u}`);
-  if (S.hours.demo) console.log(`  Outside opening hours (${SET.open}–${SET.close}): running a 12-hour demo day from ${hhmm(S.hours.open)}.`);
+  const bh = hoursNow();
+  if (bh.demo) console.log(`  Outside opening hours (${SET.open}–${SET.close}): running a 12-hour demo day from ${hhmm(bh.open)}.`);
   console.log(`  Organiser dashboard: /organiser   ·   staff hub: /staff`);
   console.log(!STAFF_PIN ? "  WARNING: no organiser PIN. Staff tools are LOCKED (set a STAFF_PIN setting in the host's environment)."
     : PIN_FROM_ENV ? "  Organiser PIN: from the STAFF_PIN setting." : HOSTED ? `  Organiser PIN: from app/event.json (${STAFF_PIN.length} characters).` : `  Organiser PIN: ${STAFF_PIN} (local development). Set STAFF_PIN to use your own.`);
