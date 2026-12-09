@@ -136,6 +136,19 @@ async function main() {
 
     const bv1 = (await call("GET", "/api/inventory/BV1")).body;
     ok("a stall reports all of its products", bv1.items.length === 3 && bv1.count === 3, `${bv1.count} products`);
+    // The demo sheet is drawn per stall, not per category. Seeding by category gave all eight food
+    // stalls the same three items, which made the grid look like eight copies of one shop.
+    const allNames = sample.rows.flatMap(r => r.items.map(i => i.name));
+    ok("no two stalls share the same product list", new Set(sample.rows.map(r => r.items.map(i => i.name).join("|"))).size === sample.rows.length,
+      `${new Set(sample.rows.map(r => r.items.map(i => i.name).join("|"))).size} distinct lists of ${sample.rows.length}`);
+    ok("every product has its own name across the event", new Set(allNames).size === allNames.length,
+      `${new Set(allNames).size} distinct of ${allNames.length}`);
+    // The visitor grid draws a picture per product from its name, so a name that no keyword matches
+    // would fall back to a generic box and make the grid look broken.
+    const { icon } = require(path.join(ROOT, "app", "public", "icons.js"));
+    const generic = "M4.5 8h15v11";
+    const blank = allNames.filter(n => icon(n).includes(generic));
+    ok("no product falls back to a generic picture", blank.length === 0, blank.slice(0, 4).join(", "));
     const first = bv1.items[0];
     const low = (await call("POST", `/api/inventory/BV1/${first.id}`, { left: 1 })).body;
     const lowItem = low.items.find(i => i.id === first.id);

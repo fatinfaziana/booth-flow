@@ -271,15 +271,56 @@ function boothAction(id, action) {
    A product with no count yet reports itself as untracked rather than as sold out: a missing number must
    never read as a zero, the same rule the camera zones follow.
    Nothing here is charged for or reserved. It is a shelf count, updated by the vendor, read by the queue. */
+// A demo stock sheet, so the visitor page is not empty on a fresh deploy. It is loaded once on boot and
+// only ever fills stalls that have no real count, so a vendor's own numbers are never overwritten by it.
+// While a stall still carries the demo sheet it is labelled as a sample on both pages, so nobody mistakes
+// a made-up figure for a real shelf.
+//
+// Each stall gets its OWN products, matched to what that vendor would actually sell. A sheet seeded per
+// category put the same three items on all eight food stalls, which made the grid look like eight copies
+// of one shop and hid the thing the feature is for: comparing one stall's shelf against another's.
+// Product names are also the picture key on the visitor grid, so they stay drawable.
 const SAMPLE_STOCK = {
-  BV: [["Iced latte", 40, 26], ["Cold brew", 30, 14], ["Bottled water", 60, 44]],
-  FA: [["Tote bag, large", 24, 12], ["Tote bag, small", 18, 4], ["Linen shirt", 30, 21]],
-  BS: [["Face serum", 20, 11], ["Lip balm", 36, 30], ["Sheet mask", 48, 6]],
-  KT: [["Plush toy", 25, 13], ["Building set", 18, 7], ["Sticker pack", 60, 41]],
-  HG: [["Woven basket", 16, 9], ["Candle, small", 30, 22], ["Gift card set", 24, 5]],
-  HL: [["Ceramic mug", 28, 17], ["Tea towel set", 22, 14]],
-  GA: [["Phone case", 40, 25], ["Cable, 2 m", 30, 9], ["Power bank", 14, 3]],
-  FS: [["Chicken skewer", 80, 52], ["Nasi lemak", 60, 18], ["Iced tea", 100, 71]],
+  BV1: [["Iced latte", 40, 26], ["Iced Americano", 30, 18], ["Bottled water", 60, 44]],
+  BV2: [["Teh tarik", 45, 31], ["Kopi o", 20, 12], ["Coca-Cola", 24, 19]],
+  BV3: [["Orange juice", 36, 22], ["Watermelon juice", 30, 14], ["Avocado smoothie", 25, 9]],
+  BV4: [["Cold brew", 34, 16], ["Espresso", 20, 11], ["Cold brew, large", 18, 5]],
+  FA1: [["Tote bag, large", 24, 12], ["Tote bag, small", 18, 4], ["Canvas pouch", 30, 21]],
+  FA2: [["Linen shirt", 30, 21], ["Linen trousers", 22, 9], ["Linen scarf", 16, 12]],
+  FA3: [["Batik blouse", 24, 15], ["Batik sarong", 20, 8], ["Batik tote", 18, 11]],
+  FA4: [["Denim jeans", 28, 14], ["Denim jacket", 20, 7], ["Denim skirt", 16, 3]],
+  FA5: [["Raya dress", 26, 17], ["Raya blouse", 22, 12], ["Baju kurung, kids", 18, 9]],
+  FA6: [["Silk scarf", 14, 6], ["Wool shawl", 16, 8], ["Cotton scarf", 20, 15]],
+  BS1: [["Face serum", 20, 11], ["Vitamin C cream", 24, 13], ["Clay mask", 18, 7]],
+  BS2: [["Serum, night", 16, 8], ["Serum, day", 18, 10], ["Eye cream", 22, 6]],
+  BS3: [["Sheet mask", 48, 6], ["Sheet mask, gold", 12, 2], ["Nose strip", 30, 21]],
+  BS4: [["Body scrub", 20, 13], ["Bath bomb", 32, 24], ["Hand cream", 26, 18]],
+  BS5: [["Cleanser", 22, 15], ["Toner", 24, 17], ["Sunscreen", 20, 9]],
+  BS6: [["Lip balm", 36, 30], ["Tinted balm", 24, 14], ["Lip gloss", 28, 19]],
+  KT1: [["Plush bear", 25, 13], ["Plush bunny", 22, 16], ["Plush keychain", 40, 34]],
+  KT2: [["Building set", 18, 7], ["Building set, castle", 12, 4], ["Mini bricks", 30, 22]],
+  KT3: [["Sticker pack", 60, 41], ["Sticker sheet", 45, 33], ["Washi tape", 24, 18]],
+  KT4: [["Plush dinosaur", 20, 8], ["Plush panda", 18, 11], ["Slime kit", 26, 12]],
+  HG1: [["Woven basket, small", 16, 9], ["Woven basket, large", 12, 5], ["Woven placemat", 20, 14]],
+  HG2: [["Candle, small", 30, 22], ["Candle, large", 18, 8], ["Scented candle", 22, 13]],
+  HG3: [["Gift card set", 24, 5], ["Gift wrapping set", 30, 18], ["Card, blank", 40, 27]],
+  HG4: [["Clay mug", 16, 7], ["Clay bowl", 14, 5], ["Clay planter", 12, 9]],
+  HL1: [["Ceramic mug", 28, 17], ["Ceramic plate", 20, 11], ["Mug, set of 2", 14, 6]],
+  HL2: [["Tea towel set", 22, 14], ["Tea towel, floral", 18, 12], ["Table runner", 12, 5]],
+  GA1: [["Phone case, clear", 40, 25], ["Phone case, leather", 22, 11], ["Phone pouch", 16, 7]],
+  GA2: [["Cable, 2 m", 30, 9], ["Cable, 1 m", 35, 24], ["Cable, 3 m", 18, 6]],
+  GA3: [["Power bank, 10k", 14, 3], ["Power bank, 20k", 10, 5], ["Charge cable", 20, 12]],
+  GA4: [["Phone holder", 18, 9], ["Car charger", 16, 7], ["Screen cleaner", 24, 19]],
+  GA5: [["Earbuds, basic", 16, 6], ["Earbuds, noise cancelling", 12, 3], ["Headphones", 14, 8]],
+  GA6: [["Screen protector", 50, 31], ["Screen protector, privacy", 20, 12], ["Lens cloth", 26, 20]],
+  FS1: [["Chicken skewer", 80, 52], ["Satay, beef", 40, 24], ["Satay, lamb", 36, 11]],
+  FS2: [["Nasi lemak", 60, 18], ["Nasi goreng", 50, 29], ["Nasi, special", 30, 9]],
+  FS3: [["Iced tea", 100, 71], ["Iced lemon tea", 60, 40], ["Iced tea, large", 40, 12]],
+  FS4: [["Kuih, lotus", 24, 15], ["Kuih, seri muka", 20, 6], ["Kuih, ketayap", 18, 11]],
+  FS5: [["Roti canai", 70, 44], ["Roti canai, cheese", 40, 15], ["Roti tissue", 30, 21]],
+  FS6: [["Fried chicken", 50, 23], ["Chicken nuggets", 36, 27], ["French fries", 45, 19]],
+  FS7: [["Dessert, chocolate", 30, 12], ["Dessert, fruit", 26, 18], ["Dessert, set", 16, 5]],
+  FS8: [["Popcorn, salted", 80, 52], ["Popcorn, caramel", 50, 27], ["Popcorn, cheese", 40, 14]],
 };
 // A demo stock sheet, so the visitor page is not empty on a fresh deploy. It is loaded once on boot and
 // only ever fills stalls that have no real count, so a vendor's own numbers are never overwritten by it.
@@ -290,8 +331,7 @@ function sampleStock() {
   for (const b of EVENT.booths) {
     const st = S.booths[b.id];
     if (st.stock && !st.stock.sample) continue;   // a vendor has real counts here: leave them alone
-    const code = EVENT.categories[BOOTH[b.id].category].code;
-    const list = SAMPLE_STOCK[code] || [["Item", 30, 15]];
+    const list = SAMPLE_STOCK[b.id] || [["Item", 30, 15]];
     const now = Date.now();
     st.stock = { updatedAt: now, sample: true, items: list.map(([name, total, left], i) => ({ id: "p" + (i + 1), name, total, left, unit: "pcs", updatedAt: now })) };
     filled++;

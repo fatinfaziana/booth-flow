@@ -15,25 +15,41 @@
   .q select#cat{flex:0 1 42%}
   .grp{margin-bottom:14px}
   .grp h3{font-size:13px;margin:0 0 6px;color:var(--mute);font-weight:600;letter-spacing:.3px;text-transform:uppercase;display:flex;align-items:center;gap:6px}
-  .stall{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px}
+  .stall{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px}
   .stall.off{opacity:.62}
-  .stall .top{display:flex;justify-content:space-between;align-items:center;gap:10px;padding-bottom:6px}
+  .stall .top{display:flex;justify-content:space-between;align-items:center;gap:10px;padding-bottom:8px}
   .stall .top .vn{font-size:15px;font-weight:700;line-height:1.2}
   .stall .top .sub{color:var(--mute);font-size:12px;margin-top:2px}
   .sample{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.3px;text-transform:uppercase;padding:1px 6px;border-radius:4px;background:color-mix(in srgb,var(--mute) 20%,transparent);color:var(--mute);margin-left:6px;vertical-align:1px}
-  .sku{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:7px 0;border-top:1px solid var(--line)}
-  .sku .nm{font-size:14px}
-  .sku .ct{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;min-width:74px}
-  .sku .ct b{font-size:17px;font-weight:800;line-height:1}
-  .sku .ct span{display:block;color:var(--mute);font-size:11px}
-  .sku.out{opacity:.55}
-  .sku.out .nm{text-decoration:line-through}
-  .sku.out .ct b{font-weight:600}
+  /* Three across on a phone: a picture, a name and one number are all a shopper needs to decide
+     whether to walk over. The old one-per-row list ran to 118 rows; this fits a stall in one glance. */
+  .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  /* Grid items default to min-width:auto, which refuses to shrink below the content — a long product
+     name would then push the third column off the screen. This lets the tile shrink and clip. */
+  .grid>*{min-width:0}
+  /* Below about 360px a third column leaves the name too narrow to read, so drop to two. */
+  @media (max-width:359px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  @media (min-width:560px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+  @media (min-width:860px){.grid{grid-template-columns:repeat(6,minmax(0,1fr))}}
+  .tile{position:relative;border:1px solid var(--line);border-radius:10px;padding:8px 7px 7px;text-align:center;background:var(--panel);overflow:hidden}
+  .tile .pic{height:42px;display:flex;align-items:center;justify-content:center;border-radius:7px;margin-bottom:6px;background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--ink)}
+  .tile .ico{width:26px;height:26px}
+  .tile .nm{font-size:11.5px;line-height:1.25;font-weight:600;height:2.5em;overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  .tile .ct{font-size:11px;color:var(--mute);margin-top:3px;font-variant-numeric:tabular-nums}
+  .tile .ct b{color:var(--ink);font-weight:800;font-size:12.5px}
+  .tile .bar{margin-top:5px;height:4px}
+  .tile .stale{display:block;margin-top:3px}
+  .tile.out .pic{background:color-mix(in srgb,var(--bad) 12%,transparent);color:var(--bad)}
+  .tile.out .nm{color:var(--mute);text-decoration:line-through}
+  .tile.out .ct b{color:var(--bad)}
+  .tile.low .pic{background:color-mix(in srgb,var(--warn) 15%,transparent);color:var(--warn)}
+  /* Sold-out tiles stay in place rather than being hidden: "the thing you came for is gone" is the
+     answer, and removing it just makes the shopper hunt for something that isn't there. */
   .bar{height:5px;border-radius:999px;background:color-mix(in srgb,var(--mute) 18%,transparent);overflow:hidden;margin-top:5px}
   .bar i{display:block;height:100%;border-radius:999px;background:var(--good);transition:width .4s}
   .bar.low i{background:var(--warn)}
   .bar.out i{background:var(--bad);width:0!important}
-  .stale{color:var(--warn);font-size:11px}
+  .stale{color:var(--warn);font-size:10px}
   .empty{padding:20px 0;text-align:center;color:var(--mute);font-size:14px}
   .legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:12px;color:var(--mute)}
   .legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;vertical-align:1px}
@@ -72,6 +88,7 @@
   <p style="text-align:center;margin-top:18px"><a href="visit.html" class="stafflink">Back to my ticket</a></p>
 </main>
 <script src="common.js"></script>
+<script src="icons.js"></script>
 <script>
 let INV = null, CAT = null, tab = -1, vendor = "", firstPaint = true;
 
@@ -141,25 +158,24 @@ function paintSummary() {
     ? `Every product is still in stock at all ${n} stalls.`
     : `${skus - out - low} of ${skus} products in stock${low ? `, ${low} running low` : ""}${out ? `, ${out} sold out` : ""}.`;
   $("summary").innerHTML = `<div class="shelf-head"><h2 style="margin:0">${esc(line)}</h2><span class="mute">${hhmm(INV.updatedAt)}</span></div>
-    <p class="mute" style="margin:6px 0 0">${skus} products across ${n} of ${INV.totalBooths} vendors. Tap a category, pick a vendor, or search for what you came for.</p>`
+    <p class="mute" style="margin:6px 0 0">${skus} products across ${n} of ${INV.totalBooths} vendors. Pick a category, then a vendor, or search for what you came for.</p>`
     + (INV.sampleStalls ? `<p class="mute" style="margin:6px 0 0"><b>${INV.sampleStalls} of ${n} stalls are showing sample figures</b> while their vendor sets up — treat those counts as an example, not a promise.</p>` : "");
 }
 
 function setTab(k) { tab = k; paintCats(); paintVendors(); paint(); }
 
-function skuHTML(i) {
+// One product, one tile. The picture identifies the thing faster than its name does, the number
+// answers "is it worth the walk", and the bar answers it again without reading. Tiles are sorted
+// in-stock first inside a stall, so the things you can actually buy sit at the top left.
+function tileHTML(i) {
   const out = i.status === "out", low = i.status === "low";
   const cls = out ? "out" : low ? "low" : "ok";
-  return `<div class="sku ${out ? "out" : ""}">
-    <div class="grow">
-      <div class="nm">${esc(i.name)}</div>
-      <div class="bar ${cls}"><i style="width:${pct(i)}%"></i></div>
-    </div>
-    <div class="ct">
-      <b>${out ? "0" : i.left}</b>
-      <span>${out ? "sold out" : `of ${i.total} left`}</span>
-      ${stale(i.updatedAt) ? `<span class="stale">${esc(ago(i.updatedAt))}</span>` : ""}
-    </div>
+  return `<div class="tile ${out ? "out" : low ? "low" : ""}" title="${esc(i.name)} — ${out ? "sold out" : i.left + " of " + i.total + " left"}">
+    <div class="pic">${icon(i.name)}</div>
+    <div class="nm">${esc(i.name)}</div>
+    <div class="ct"><b>${out ? "0" : i.left}</b> ${out ? "sold out" : `of ${i.total}`}</div>
+    <div class="bar ${cls}"><i style="width:${pct(i)}%"></i></div>
+    ${stale(i.updatedAt) ? `<span class="stale">${esc(ago(i.updatedAt))}</span>` : ""}
   </div>`;
 }
 
@@ -171,7 +187,7 @@ function stallHTML(r, items) {
         <div class="sub">Stall ${esc(r.booth)} · ${shown.length} product${shown.length === 1 ? "" : "s"}${r.open ? "" : " · closed right now"}</div></div>
       <span class="pill ${r.status}">${word(r.status)}</span>
     </div>
-    ${shown.map(skuHTML).join("")}
+    ${`<div class="grid">${shown.slice().sort((a, b) => (a.status === "out") - (b.status === "out")).map(tileHTML).join("")}</div>`}
     ${stale(r.updatedAt) ? `<div class="stale" style="margin-top:6px">Stall last updated ${esc(ago(r.updatedAt))}</div>` : ""}
   </div>`;
 }
